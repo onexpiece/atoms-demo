@@ -95,7 +95,7 @@ export function registerChatRoutes(
       )).rows[0]
     );
     const limit = PLAN_CATALOG[(plan?.plan ?? 'free') as keyof typeof PLAN_CATALOG]?.concurrency ?? 1;
-    if (Number(active!.n) >= limit) throw new ApiError(ErrCode.RATE_LIMITED, '当前套餐并发 round 已达上限');
+    if (Number(active!.n) >= limit) throw new ApiError(ErrCode.RATE_LIMITED, '已有生成任务进行中，请等待完成后再试（当前套餐同时 1 个）');
   };
 
   const startRound = async (chatId: string, wsId: number, userId: number, prompt: string) => {
@@ -121,6 +121,8 @@ export function registerChatRoutes(
   app.post('/chats', { config: { ...ws, perm: 'chat:write' } }, async (request) => {
     const input = createChatSchema.parse(request.body);
     const { workspaceId: wsId, userId } = request.ctx;
+    // 先检查后插 chat：并发/额度拒绝不得留下空壳项目（Q10 修复——曾因先插后检产生 0 消息孤儿 chat）
+    await guardNewRound(wsId!, userId);
     const chatId = randomUUID();
     await db.withWorkspace(wsId!, userId, async (c) =>
       c.query(
