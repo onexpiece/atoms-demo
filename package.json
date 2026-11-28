@@ -1,0 +1,22 @@
+{
+  "name": "atoms-demo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "verify": "corepack pnpm -r typecheck && corepack pnpm -r test && corepack pnpm lint",
+    "lint": "eslint .",
+    "dev:server": "corepack pnpm --filter @atoms/server dev",
+    "dev:web": "corepack pnpm --filter @atoms/web dev",
+    "dev:admin": "corepack pnpm --filter @atoms/admin dev",
+    "migrate": "corepack pnpm --filter @atoms/server migrate",
+    "seed:admin": "corepack pnpm --filter @atoms/server seed:admin"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0"
+  }
+}

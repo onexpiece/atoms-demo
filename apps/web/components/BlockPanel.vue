@@ -1,0 +1,220 @@
+<script setup lang="ts">
+import type { TimelineEntry } from '@atoms/protocol';
+import { useTimelineStore, useVersionStore, useMessageStore, useChatStore } from '~/stores';
+
+const props = defineProps<{ chatId: string; activeBlock: string; activeFile: string; maximized?: boolean }>();
+const emit = defineEmits<{ select: [block: string, file: string]; retryVersion: [version: string]; maximize: [] }>();
+const timelineStore = useTimelineStore();
+const versionStore = useVersionStore();
+const messageStore = useMessageStore();
+const chatStore = useChatStore();
+const route = useRoute();
+const { call } = useApi();
+
+const tabs = ['Editor', 'Terminal', 'Browser-RT', 'Versions'] as const;
+const tabLabel: Record<string, string> = { Editor: 'Editor', Terminal: 'Terminal', 'Browser-RT': '预览', Versions: '版本' };
+const previewRetry = ref(0);
+const previewKey = ref(0);
+const previewSource = ref<'dev' | 'latest' | string>('dev');
+const waking = ref(false);
+
+/** 生成中的代码实时上屏：Engineer 的 code 消息流式更新驱动编辑器（writeArtifact 前 tool_actions 为空，
+ *  原实现编辑器在生成全程空白、代码只能看聊天刷屏——Q7 修复） */
+const liveCode = computed<string | null>(() => {
+  const msgs = messageStore.messages;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i]!.type === 'code') {
+      return msgs[i]!.content.filter((d): d is { insert: string } => 'insert' in d).map((d) => d.insert).join('');
+    }
+  }
+  return null;
+});
+const editorFiles = computed(() => {
+  const seen = new Map<string, TimelineEntry>();
+  for (const e of timelineStore.entries) {
+    if (e.block_type === 'Editor' && e.file) seen.set(e.file, e);
+  }
+  if (liveCode.value !== null) {
+    const base = seen.get('index.html');
+    seen.set('index.html', {
+      index: base?.index ?? -1, block_type: 'Editor', block_owner: 'engineer',
+      file: 'index.html', src_path: 'index.html', is_running: false,
+      content: liveCode.value, content_index: base?.content_index ?? null,
+      version: base?.version ?? '', created_at: base?.created_at ?? ''
+    });
+  }
+  return [...seen.values()];
+});
+const currentFile = computed(() =>
+  editorFiles.value.find((f) => f.file === props.activeFile) ?? editorFiles.value[editorFiles.value.length - 1]
+);
+const terminalEntries = computed(() => timelineStore.entries.filter((e) => e.block_type === 'Terminal'));
+const successVersions = computed(() => versionStore.versions.filter((v) => v.build_status === 'success'));
+/** 真实落盘产物（tool_actions/timeline）；无产物时预览区给引导文案而不是空白模板页 */
+const hasArtifact = computed(() => timelineStore.entries.some((e) => e.block_type === 'Editor'));
+const previewSrc = computed(() =>
+  previewSource.value === 'dev' ? `/preview/${props.chatId}/` : `/pub/${props.chatId}/${previewSource.value}/`
+);
+
+function selectTab(t: string) {
+  emit('select', t, t === 'Editor' ? (currentFile.value?.file ?? '') : '');
+}
+
+async function probeAndWake() {
+  if (previewSource.value !== 'dev') return;
+  const r = await fetch(previewSrc.value, { method: 'GET' }).catch(() => null);
+  if (r && r.ok) return;
+  waking.value = true;
+  await call(`/chats/${props.chatId}/wake`, { method: 'POST' }).catch(() => undefined);
+  previewRetry.value++;
+  previewKey.value++;
+  waking.value = false;
+}
+
+function refreshPreview() {
+  previewKey.value++;
+  void probeAndWake();
+}
+
+watch(() => props.activeBlock, (b) => {
+  if (b === 'Browser-RT') void probeAndWake();
+});
+watch(() => route.query.block, (b) => {
+  if (typeof b === 'string' && b && b !== props.activeBlock) emit('select', b, props.activeFile);
+});
+onMounted(() => {
+  if (props.activeBlock === 'Browser-RT') void probeAndWake();
+});
+</script>
+
+<template>
+  <div class="panel">
+    <div class="tabs" role="tablist">
+      <button
+        v-for="t in tabs" :key="t" role="tab"
+        :class="{ active: props.activeBlock === t }"
+        :aria-selected="props.activeBlock === t"
+        @click="selectTab(t)"
+      >{{ tabLabel[t] }}</button>
+    </div>
+
+    <div v-if="props.activeBlock === 'Editor'" class="editor">
+      <div class="file-list">
+        <button
+          v-for="f in editorFiles" :key="f.file"
+          :class="{ active: currentFile?.file === f.file }"
+          @click="emit('select', 'Editor', f.file)"
+        >{{ f.file }}</button>
+        <div v-if="!editorFiles.length" class="empty">暂无文件</div>
+      </div>
+      <pre class="file-content">{{ currentFile?.content ?? '' }}</pre>
+    </div>
+
+    <div v-else-if="props.activeBlock === 'Terminal'" class="terminal">
+      <div v-for="e in terminalEntries" :key="e.index" class="term-entry">
+        <pre>{{ e.content }}</pre>
+        <span v-if="e.is_running" class="running">运行中…</span>
+      </div>
+      <div v-if="!terminalEntries.length" class="empty">暂无命令</div>
+    </div>
+
+    <div v-else-if="props.activeBlock === 'Versions'" class="versions">
+      <div v-for="v in versionStore.versions" :key="v.version" class="vcard">
+        <img v-if="v.cover" :src="v.cover" :alt="`${v.version} 封面`" class="cover" />
+        <div v-else class="cover placeholder">{{ v.version }}</div>
+        <div class="vinfo">
+          <div class="vhead">
+            <strong>{{ v.version }}</strong>
+            <span class="vstatus" :class="`bs-${v.build_status}`">{{ { pending: '排队', running: '构建中', success: '已发布', failed: '失败' }[v.build_status] }}</span>
+          </div>
+          <p class="vsummary">{{ v.summary || '（无摘要）' }}</p>
+          <div class="stages">
+            <span v-for="s in v.stages" :key="s.stage" class="stage" :class="`ss-${s.status}`">{{ s.stage }}</span>
+          </div>
+          <div class="vactions">
+            <a v-if="v.build_status === 'success'" :href="v.link" target="_blank" rel="noopener">打开链接</a>
+            <button v-if="v.build_status === 'success'" @click="previewSource = v.version; emit('select', 'Browser-RT', '')">切换预览</button>
+            <button v-if="v.build_status === 'failed'" @click="emit('retryVersion', v.version)">重试</button>
+          </div>
+        </div>
+      </div>
+      <div v-if="!versionStore.versions.length" class="empty">还没有发布版本，点击顶栏"发布"。</div>
+    </div>
+
+    <div v-else class="preview">
+      <template v-if="hasArtifact">
+        <iframe
+          :key="previewKey"
+          :src="previewSrc"
+          title="应用预览"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        />
+        <div class="preview-bar">
+          <select v-model="previewSource" aria-label="预览来源" @change="refreshPreview">
+            <option value="dev">开发预览</option>
+            <option value="latest">latest 发布</option>
+            <option v-for="v in successVersions" :key="v.version" :value="v.version">{{ v.version }}</option>
+          </select>
+          <span class="bar-right">
+            <span v-if="waking">沙箱唤醒中…</span>
+            <span v-else-if="previewRetry > 0">重试 {{ previewRetry }} 次</span>
+            <a :href="previewSrc" target="_blank" rel="noopener">新窗口</a>
+            <button @click="emit('maximize')">{{ props.maximized ? '还原' : '最大化' }}</button>
+            <button @click="refreshPreview">刷新预览</button>
+          </span>
+        </div>
+      </template>
+      <div v-else class="preview-empty">
+        <p v-if="chatStore.working">代码生成中，完成后这里会显示应用预览…</p>
+        <p v-else>本轮还没有可预览的应用——发送消息让工程师开始或重试，产物写入后此处自动显示。</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.panel { display: flex; flex-direction: column; height: 100%; background: var(--surface); min-width: 0; }
+.tabs { display: flex; gap: 2px; padding: 10px 12px 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+.tabs button { color: var(--muted); font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
+.tabs button:hover { color: var(--text); background: var(--bg); }
+.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--primary-soft); }
+.editor { display: flex; flex: 1; min-height: 0; background: var(--code-bg); }
+.file-list { width: 190px; border-right: 1px solid #21262d; overflow-y: auto; padding: 8px 6px; background: #161b22; }
+.file-list button { display: block; width: 100%; text-align: left; color: #9da7b3; padding: 5px 8px; font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-list button:hover { color: var(--code-text); background: #21262d; }
+.file-list button.active { color: #79c0ff; background: #1f2937; }
+.file-content { flex: 1; overflow: auto; margin: 0; padding: 14px 16px; font-size: 12.5px; line-height: 1.65; color: var(--code-text); background: var(--code-bg); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
+.terminal { flex: 1; min-height: 0; overflow-y: auto; background: var(--code-bg); color: var(--code-text); padding: 14px 16px; }
+.term-entry pre { margin: 0 0 10px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
+.running { color: #d29922; font-size: 12px; }
+.preview { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.preview-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; background: var(--bg); text-align: center; padding: 20px; }
+.preview iframe { flex: 1; border: none; width: 100%; background: #fff; }
+.preview-bar { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); background: var(--surface); }
+.bar-right { display: flex; gap: 8px; align-items: center; }
+.preview-bar a { color: var(--primary); font-weight: 600; text-decoration: none; }
+.preview-bar select { border: 1px solid var(--border); border-radius: 8px; padding: 3px 8px; font-size: 12px; background: var(--bg); color: var(--text); }
+.preview-bar button { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 3px 12px; font-size: 12px; font-weight: 600; }
+.preview-bar button:hover { border-color: var(--primary); color: var(--primary); }
+.versions { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; background: var(--bg); }
+.vcard { display: flex; gap: 14px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.cover { width: 168px; height: 105px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.cover.placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; font-weight: 800; font-size: 22px; }
+.vinfo { flex: 1; min-width: 0; }
+.vhead { display: flex; gap: 8px; align-items: center; }
+.vhead strong { font-size: 15px; }
+.vstatus { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 10px; }
+.bs-success { color: var(--success); background: #dafbe1; }
+.bs-running, .bs-pending { color: var(--warn); background: #fff8c5; }
+.bs-failed { color: var(--danger); background: #ffebe9; }
+.vsummary { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+.stages { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.stage { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 1px 7px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+.ss-success { border-color: #a7e3b0; color: var(--success); background: #f0fff4; }
+.ss-running { border-color: #eed888; color: var(--warn); background: #fffbeb; }
+.ss-failed { border-color: #ffcecb; color: var(--danger); background: #fff5f5; }
+.vactions { display: flex; gap: 8px; }
+.vactions a, .vactions button { font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 3px 12px; text-decoration: none; color: var(--primary); }
+.vactions a:hover, .vactions button:hover { border-color: var(--primary); background: var(--primary-soft); }
+.empty { color: var(--muted); font-size: 13px; padding: 14px; }
+</style>

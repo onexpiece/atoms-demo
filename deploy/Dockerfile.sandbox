@@ -1,0 +1,10 @@
+# 沙箱基础镜像：模板 + 预装 node_modules + chromium 封面截图（ensure 时拷入持久卷，秒级启动）
+FROM node:22-alpine
+ENV npm_config_registry=https://registry.npmmirror.com
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories && apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont font-noto-cjk
+COPY packages/sandbox-driver/template /template
+COPY packages/sandbox-driver/screenshot.mjs /template/screenshot.mjs
+COPY packages/sandbox-driver/smoke.mjs /template/smoke.mjs
+COPY packages/sandbox-driver/examples /template/examples
+RUN cd /template && npm install --no-audit --no-fund
+CMD ["sleep", "infinity"]

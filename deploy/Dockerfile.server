@@ -1,0 +1,10 @@
+FROM node:22-alpine
+RUN corepack enable
+# 国内（本机与 ECS）npmjs 直连慢，走 npmmirror
+ENV npm_config_registry=https://registry.npmmirror.com COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
+WORKDIR /app
+COPY . .
+RUN pnpm install --frozen-lockfile
+ENV NODE_ENV=production
+EXPOSE 8080 9090
+CMD ["pnpm", "--filter", "@atoms/server", "start"]

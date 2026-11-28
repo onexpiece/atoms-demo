@@ -1,0 +1,25 @@
+# 本机 L1 同构 profile（ADR-0003）：与 ECS 同镜像同拓扑，仅追加调试端口。
+name: atoms
+
+services:
+  traefik:
+    ports:
+      - "80:80"
+      - "8082:8082"
+  postgres:
+    ports:
+      - "5432:5432"
+  redis:
+    ports:
+      - "6379:6379"
+  minio:
+    ports:
+      - "9000:9000"
+  server:
+    ports:
+      - "9090:9090"
+    environment:
+      SANDBOX_DRIVER: docker-local
+  web:
+    ports:
+      - "3000:3000"

@@ -1,0 +1,18 @@
+{
+  "name": "@atoms/sandbox-driver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "dockerode": "^4.0.2",
+    "tar-stream": "^3.1.7"
+  },
+  "devDependencies": {
+    "@types/dockerode": "^3.3.31",
+    "@types/node": "^22.10.2",
+    "@types/tar-stream": "^3.1.3",
+    "typescript": "^5.7.2"
+  }
+}
