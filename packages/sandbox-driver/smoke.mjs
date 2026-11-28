@@ -19,6 +19,12 @@ try {
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)));
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 }).catch((e) => errors.push('goto: ' + String(e).slice(0, 200)));
   await page.waitForTimeout(1500);
+  // React 产物模式（Q9）：vite 编译错误以 error overlay 呈现（页面空/白屏），必须捕获为实测错误
+  const viteOverlay = await page.$('vite-error-overlay');
+  if (viteOverlay) {
+    const overlayText = (await viteOverlay.textContent().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
+    errors.push(`vite compile error: ${overlayText}`);
+  }
   //  gameplay 感知：扫描全部按钮找"开始"键（首个按钮可能是设置/导航，Q7 前只看第一个导致
   //  菜单类游戏从未启动 → "gameplay frozen" 假阴性）；无匹配/点击失败再走空格+canvas 覆盖层路径
   const startBtn = await page.evaluateHandle(() => {

@@ -27,6 +27,7 @@ const fullText = computed(() =>
   props.message.content.filter((d): d is { insert: string } => 'insert' in d).map((d) => d.insert).join('')
 );
 const codeSizeKb = computed(() => (fullText.value.length / 1024).toFixed(1));
+const artifactName = computed(() => (props.message.metadata as { artifact?: string }).artifact ?? 'index.html');
 
 /** 角色文档折叠（用户拍板）：处理完的角色输出收成一行摘要，点击展开；正在流式的消息保持展开 */
 const COLLAPSIBLE = new Set(['prd', 'arch', 'design', 'test', 'report']);
@@ -57,14 +58,14 @@ function actionOf(uuid: string): ToolAction | undefined {
       <span v-if="props.message.type === 'prd'" class="badge">PRD</span>
       <span v-if="props.message.type === 'arch'" class="badge">技术方案</span>
       <span v-if="props.message.type === 'design'" class="badge">交互原型</span>
-      <span v-if="props.message.type === 'code'" class="badge">产出 index.html</span>
+      <span v-if="props.message.type === 'code'" class="badge">产出 {{ artifactName }}</span>
       <span v-if="props.message.type === 'error'" class="badge bad">执行异常</span>
       <span v-if="verdict" class="badge" :class="verdict === 'PASS' ? 'ok' : 'bad'">VERDICT: {{ verdict }}</span>
     </div>
     <div v-if="props.message.type === 'code'" class="code-card">
       <span class="cc-icon" aria-hidden="true">📄</span>
       <div class="cc-main">
-        <div class="cc-title">index.html <span class="cc-size">{{ codeSizeKb }} KB</span></div>
+        <div class="cc-title">{{ artifactName }} <span class="cc-size">{{ codeSizeKb }} KB</span></div>
         <div class="cc-hint">代码在右侧编辑器实时显示</div>
       </div>
       <span v-if="!fullText" class="msg-thinking">生成中…</span>

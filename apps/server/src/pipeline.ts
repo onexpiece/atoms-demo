@@ -33,6 +33,8 @@ interface RoleSpec {
   temperature: number;
   thinking?: boolean;
   system: string;
+  /** code 角色携带产物文件名，前端紧凑卡/编辑器实时上屏据此显示（Q9 React 产物模式） */
+  artifact?: string;
 }
 
 const ROLES: Record<string, RoleSpec> = {
@@ -42,19 +44,19 @@ const ROLES: Record<string, RoleSpec> = {
   },
   arch: {
     role: 'Architect', type: 'arch', temperature: 0.3,
-    system: '你是前端架构师，为单文件网页应用设计落地方案。输出简体中文 Markdown，500 字以内。技术选型必须是单文件 index.html + 内联 CSS/JS，无外部依赖（禁 CDN/外部字体/图片/接口）。给出：模块划分、状态与数据流、关键算法（游戏类给主循环/输入/碰撞/计分设计）、性能与兼容注意。'
+    system: '你是前端架构师，为 React 单组件应用设计落地方案。输出简体中文 Markdown，500 字以内。技术形态固定为：单个 App.jsx 组件（React 18 函数组件 + hooks），样式用 Tailwind 类或组件内 <style> 标签，沙箱已预装 react/react-dom/tailwind（禁止其它第三方依赖、禁 CDN/外部字体/图片/接口）。给出：组件与状态划分（useState/useRef）、数据流、关键算法（游戏类给 rAF 主循环 + useEffect 挂载/清理、canvas ref、键盘/触控输入、计分/胜负）、性能与兼容注意。'
   },
   design: {
     role: 'Designer', type: 'design', temperature: 0.6,
     system: '你是 UI/UX 设计师，擅长用文字和线框图描述界面。输出简体中文 Markdown，500 字以内。包含：页面结构（用一个 text 代码块画 ASCII 线框图）、各区域交互说明、色板（给 hex 值，文本与背景对比度≥4.5:1）、排版层级（标题/正文字号）、动效与反馈。设计必须有辨识度，禁止千篇一律的灰底白卡。'
   },
   code: {
-    role: 'Engineer', type: 'code', temperature: 0.3, thinking: true,
-    system: '你是资深前端工程师。只输出一个完整的、自包含的单文件 HTML 应用，放在一个 ```html 代码块中，代码块之外不要输出任何文字。1. 内联全部 CSS 与 JavaScript；2. 不引用任何外部 CDN、字体、图片或接口；3. 交互真实可用：事件绑定、状态更新、动画用 requestAnimationFrame；4. 游戏类必须可玩：主循环 + 键盘/点击输入 + 计分/胜负判定 + 开始与结束覆盖层（覆盖层可用 DOM 按钮）；5. 视觉严格遵循设计师色板与线框，排版有设计感、对比度达标；6. 中文文案；7. 修复轮时只输出修复后的完整单文件 HTML。'
+    role: 'Engineer', type: 'code', temperature: 0.3, thinking: true, artifact: 'src/App.jsx',
+    system: '你是资深 React 前端工程师。只输出一个完整的 App.jsx 组件，放在一个 ```jsx 代码块中，代码块之外不要输出任何文字。硬性契约：1. 默认导出函数组件 `export default function App()`；2. 只可 import react/react-dom 及相对路径文件，禁止其它第三方依赖与任何 CDN/外部资源；3. 样式用 Tailwind 类名或组件内 <style>{`…`}</style>（可用任意 hex 自定义色）；4. 交互真实可用：事件绑定、状态更新、动画用 requestAnimationFrame（useEffect 内挂载并在 cleanup 里 cancel）；5. 游戏类必须可玩：canvas ref + rAF 主循环 + 键盘/触控输入 + 计分/胜负判定 + 开始与结束覆盖层（DOM 按钮）；6. 视觉严格遵循设计师色板与线框，排版有设计感、对比度达标；7. 中文文案；8. 修复轮时只输出修复后的完整 App.jsx。'
   },
   test: {
     role: 'Tester', type: 'test', temperature: 0.2,
-    system: '你是严格的测试工程师，负责验收前端代码，只做静态审查，不修改代码。检查：是否完整可运行（标签闭合、无语法错误）、是否实现 PRD 核心功能、是否有外部依赖、交互是否真实可用。输出第一行必须是 VERDICT: PASS 或 VERDICT: FAIL（只有存在导致无法运行或核心功能缺失的问题时才 FAIL），随后用简体中文 Markdown 给出检查表和问题描述。'
+    system: '你是严格的测试工程师，负责验收前端代码，只做静态审查，不修改代码。检查：React 组件是否完整可运行（import 合法、hooks 使用正确、括号/JSX 闭合）、是否实现 PRD 核心功能、是否引入禁用依赖、交互是否真实可用。输出第一行必须是 VERDICT: PASS 或 VERDICT: FAIL（只有存在导致无法运行或核心功能缺失的问题时才 FAIL），随后用简体中文 Markdown 给出检查表和问题描述。'
   }
 };
 
@@ -69,14 +71,23 @@ export function parseVerdict(text: string): 'PASS' | 'FAIL' | null {
   return m ? (m[1]!.toUpperCase() as 'PASS' | 'FAIL') : null;
 }
 
-export function extractHtml(text: string): string | null {
-  const m = text.match(/```html\s*([\s\S]*?)```/i);
+export function extractJsx(text: string): string | null {
+  const m = text.match(/```jsx\s*([\s\S]*?)```/i) ?? text.match(/```(?:javascript|js)\s*([\s\S]*?)```/i);
   return m?.[1]?.trim() ?? null;
 }
 
-/** 截断防线：max_tokens 截断的产物可能闭合了 ``` 围栏但 HTML 结构不完整（vite 解析 EOF-in-text → 预览 500）。
- *  未闭合 </html> 一律视为无效产物，走修复路径；最终落盘只接受完整版本（保留上一轮已写入的完整产物）。 */
-const isCompleteHtml = (a: string | null): a is string => !!a && /<\/html\s*>/i.test(a);
+/** 截断防线：max_tokens 截断的产物可能闭合了 ``` 围栏但组件结构不完整（vite 编译错/白屏）。
+ *  括号深度必须配平归零且包含 export default，否则视为无效产物走修复路径；最终落盘只接受完整版本。 */
+const isCompleteJsx = (a: string | null): a is string => {
+  if (!a || !/export\s+default/.test(a)) return false;
+  let depth = 0;
+  for (const ch of a) {
+    if (ch === '{' || ch === '(' || ch === '[') depth++;
+    else if (ch === '}' || ch === ')' || ch === ']') depth--;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
+};
 
 export class DocumentPipeline {
   constructor(private d: PipelineDeps) {}
@@ -86,14 +97,14 @@ export class DocumentPipeline {
     const r = await db.withWorkspace(ws, uid, async (c) =>
       c.query<{ id: number }>(
         `INSERT INTO messages(chat_id, workspace_id, round_id, attempt, role, type, content, metadata)
-         VALUES ($1,$2,$3,$4,$5,$6,'[]','{}') RETURNING id`,
-        [chatId, ws, roundId, attempt, spec.role, spec.type]
+         VALUES ($1,$2,$3,$4,$5,$6,'[]',$7) RETURNING id`,
+        [chatId, ws, roundId, attempt, spec.role, spec.type, spec.artifact ? JSON.stringify({ artifact: spec.artifact }) : '{}']
       )
     );
     const id = r.rows[0]!.id;
     const dto: Message = {
       id, round_id: roundId, attempt, role: spec.role, type: spec.type,
-      content: [], action_datas: [], metadata: {}, version: null, uuid: null,
+      content: [], action_datas: [], metadata: spec.artifact ? { artifact: spec.artifact } : {}, version: null, uuid: null,
       created_at: new Date().toISOString()
     };
     emitToChat(io, chatId, SocketEvents.MSG_CREATE, { chat_id: chatId, message: dto });
@@ -147,7 +158,7 @@ export class DocumentPipeline {
     while (out.finish === 'length' && continuations < 4) {
       continuations++;
       out = await this.runRole('code',
-        '继续输出剩余内容：从上次截断处原样接续（不要重复已输出部分，不要任何解释），直到完整闭合 </html> 与 ```html 代码块。',
+        '继续输出剩余内容：从上次截断处原样接续（不要重复已输出部分，不要任何解释），直到组件闭合（export default）与 ```jsx 代码块完整。',
         [{ role: 'assistant', content: text.slice(-8000) }, { role: 'user', content: '继续，从截断处接续输出剩余部分。' }]
       );
       text += out.text;
@@ -170,29 +181,31 @@ export class DocumentPipeline {
     );
   }
 
-  private async writeArtifact(html: string): Promise<void> {
+  private async writeArtifact(jsx: string): Promise<void> {
     const { driver, handle, db, io, chatId, ws, uid } = this.d;
     await this.touchSandbox();
-    await driver.writeFile(handle, 'index.html', html);
+    // React 产物模式（Q9）：还原模板入口（旧产物是自包含 index.html，会绕过 main.jsx）+ 写 App.jsx 触发 vite HMR
+    await driver.exec(handle, ['sh', '-c', 'cp /template/index.html /app/index.html'], { timeoutMs: 15000 });
+    await driver.writeFile(handle, 'src/App.jsx', jsx);
     const uuid = randomUUID();
     await db.withWorkspace(ws, uid, async (c) => {
       await c.query(
         `INSERT INTO tool_actions(chat_id, workspace_id, message_uuid, uuid, command_name, src_path, file_key, block_type, status, extra)
-         VALUES ($1,$2,$3,$4,'editor_write','index.html','index.html','Editor','success',$5)`,
-        [chatId, ws, uuid, uuid, JSON.stringify({ bytes: html.length })]
+         VALUES ($1,$2,$3,$4,'editor_write','src/App.jsx','src/App.jsx','Editor','success',$5)`,
+        [chatId, ws, uuid, uuid, JSON.stringify({ bytes: jsx.length })]
       );
       // block_timeline 持久化：刷新/重连后编辑器与"是否有产物"判定都读这张表（Q3 重构时遗漏，
       // 导致刷新后编辑器空、预览守卫误判"无产物"）
       await c.query(
         `INSERT INTO block_timeline(chat_id, workspace_id, index, block_type, block_owner, file_key, src_path, is_running, content, content_index, version, created_at)
-         VALUES ($1,$2,0,'Editor','engineer','index.html','index.html',false,$3,1,'',now())
-         ON CONFLICT (chat_id, index) DO UPDATE SET content=$3, content_index=block_timeline.content_index+1, is_running=false, created_at=now()`,
-        [chatId, ws, html]
+         VALUES ($1,$2,0,'Editor','engineer','src/App.jsx','src/App.jsx',false,$3,1,'',now())
+         ON CONFLICT (chat_id, index) DO UPDATE SET file_key='src/App.jsx', src_path='src/App.jsx', content=$3, content_index=block_timeline.content_index+1, is_running=false, created_at=now()`,
+        [chatId, ws, jsx]
       );
     });
     emitToChat(io, chatId, SocketEvents.TIMELINE_START, {
       chat_id: chatId,
-      entry: { index: 0, block_type: 'Editor', block_owner: 'engineer', file: 'index.html', src_path: 'index.html', is_running: false, content: html.slice(0, 20000), content_index: 1, version: '', created_at: new Date().toISOString() }
+      entry: { index: 0, block_type: 'Editor', block_owner: 'engineer', file: 'src/App.jsx', src_path: 'src/App.jsx', is_running: false, content: jsx.slice(0, 20000), content_index: 1, version: '', created_at: new Date().toISOString() }
     });
   }
 
@@ -226,16 +239,17 @@ export class DocumentPipeline {
       '',
       '实测典型根因（逐项排查，命中即修）：'
     ];
-    if (syntax) lines.push('- 脚本存在 JS 语法/引用错误 → 整个 <script> 可能未执行，先修语法（重点：括号/逗号闭合、模板字符串、被截断续写的接缝处）。');
+    if (syntax) lines.push('- 组件存在 JS/JSX 编译或引用错误（vite error overlay 会捕获）→ 先修语法与 import：括号/逗号闭合、模板字符串、被截断续写的接缝处、只 import react 或相对路径文件。');
     if (frozen) {
       lines.push(
-        '- 游戏主循环未启动：init/入口绑在 window.load 或条件跳过 → 改为脚本置于 </body> 前直接执行或 DOMContentLoaded。',
-        '- "开始"按钮 click 监听未挂载或未调用启动函数（startGame/gameLoop），rAF 循环从未开始。',
-        '- 键盘监听（方向键/Space）注册在未聚焦元素上，或 startGame 前后监听器重复/丢失。',
-        '- HUD 更新与 canvas 渲染写在同一条件分支，启动条件不满足时全部静默跳过。'
+        '- 游戏主循环未启动：rAF 循环没有在 useEffect 内挂载，或挂载条件（running 状态）初始即为 false 且"开始"按钮未能置 true。',
+        '- useEffect 依赖数组缺失/错误导致循环体未执行或被提前 cleanup（cancelAnimationFrame）。',
+        '- "开始"按钮 onClick 未更新状态（setState）或按钮在渲染树外/被覆盖层遮挡。',
+        '- 键盘监听未在 useEffect 中挂载到 window，或挂载在 canvas 等未聚焦元素上。',
+        '- HUD（得分/时间）更新与 canvas 渲染写在互斥条件里，启动条件不满足时全部静默跳过。'
       );
     }
-    if (httpErr) lines.push('- 页面/资源 HTTP 错误 → 检查 HTML 结构完整性（是否截断）与内联资源。');
+    if (httpErr) lines.push('- 页面/资源 HTTP 错误 → 检查组件完整性（是否截断）与内联资源。');
     return lines.join('\n');
   }
 
@@ -252,35 +266,35 @@ export class DocumentPipeline {
     if (await this.d.isStopped()) return { title, verdict: null, repairs: 0 };
 
     let codeText = await this.runCodeWithContinuation(`产品需求：\n${prd}\n技术方案：\n${arch}\n交互原型：\n${design}\n请实现完整应用。`);
-    let artifact = extractHtml(codeText);
+    let artifact = extractJsx(codeText);
     let repairs = 0;
     let verdict: 'PASS' | 'FAIL' | null = null;
 
     for (let round = 0; round <= 3; round++) {
       // 修复循环内同样受墙钟/输出预算约束（原先只在 pm/arch/design 后检查，长修复会绕过预算）
       if (await this.d.isStopped()) break;
-      if (!isCompleteHtml(artifact)) {
+      if (!isCompleteJsx(artifact)) {
         const report = artifact
-          ? '输出的 HTML 未闭合（疑似被输出长度截断）。请输出完整闭合的单文件 HTML，必要时精简实现规模，确保以 </html> 结尾。'
-          : '未检测到 ```html 代码块或代码块为空。请只输出一个完整自包含单文件 HTML。';
+          ? '输出的 App.jsx 组件未闭合（疑似被输出长度截断，括号不配平或缺少 export default）。请输出完整闭合的 App.jsx，必要时精简实现规模。'
+          : '未检测到 ```jsx 代码块或代码块为空。请只输出一个完整的 App.jsx 组件（默认导出）。';
         if (round === 3) break;
         repairs++;
-        codeText = await this.runCodeWithContinuation(`测试工程师发现以下问题：\n${report}\n请修复全部问题，并输出修复后的完整单文件 HTML（只输出一个 \`\`\`html 代码块）。`);
-        artifact = extractHtml(codeText);
+        codeText = await this.runCodeWithContinuation(`测试工程师发现以下问题：\n${report}\n请修复全部问题，并输出修复后的完整 App.jsx（只输出一个 \`\`\`jsx 代码块）。`);
+        artifact = extractJsx(codeText);
         continue;
       }
       await this.writeArtifact(artifact);
       const sm = await this.smoke();
-      const testText = (await this.runRole('test', `产品需求：\n${prd}\n待测代码：\n\`\`\`html\n${artifact}\n\`\`\`\n运行时自检结果：${sm.ok ? 'ok' : 'errors: ' + sm.errors.join('; ')}\n请检查并给出 VERDICT。`)).text;
+      const testText = (await this.runRole('test', `产品需求：\n${prd}\n待测代码（src/App.jsx，React 组件）：\n\`\`\`jsx\n${artifact}\n\`\`\`\n运行时自检结果：${sm.ok ? 'ok' : 'errors: ' + sm.errors.join('; ')}\n请检查并给出 VERDICT。`)).text;
       verdict = parseVerdict(testText);
       if (verdict === 'PASS' && sm.ok) break;
       if (round === 3) break;
       repairs++;
       const report = `${this.smokeSection(sm)}\n\n## 测试工程师静态审查\n${testText}`;
-      codeText = await this.runCodeWithContinuation(`测试工程师与运行时自检发现以下问题（**优先修复"运行时自检失败"一节，那是 headless 实测现象**）：\n${report}\n当前代码：\n\`\`\`html\n${artifact}\n\`\`\`\n请修复全部问题，并输出修复后的完整单文件 HTML（只输出一个 \`\`\`html 代码块）。`);
-      artifact = extractHtml(codeText);
+      codeText = await this.runCodeWithContinuation(`测试工程师与运行时自检发现以下问题（**优先修复"运行时自检失败"一节，那是 headless 实测现象**）：\n${report}\n当前代码（src/App.jsx）：\n\`\`\`jsx\n${artifact}\n\`\`\`\n请修复全部问题，并输出修复后的完整 App.jsx（只输出一个 \`\`\`jsx 代码块）。`);
+      artifact = extractJsx(codeText);
     }
-    if (isCompleteHtml(artifact)) await this.writeArtifact(artifact);
+    if (isCompleteJsx(artifact)) await this.writeArtifact(artifact);
     return { title, verdict, repairs };
   }
 }

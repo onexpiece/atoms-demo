@@ -30,7 +30,7 @@ packages/sandbox-driver  DooD 沙箱驱动（Docker 容器内 vite dev + headles
 deploy/       compose 十容器栈：traefik/postgres/redis/minio/server/web/admin/prometheus
 ```
 
-- **Agent 管线**：PM→架构→设计→工程→测试五角色**文档接力**（每角色只拿 System+User，上游产物以文档注入，不带对话历史——token 可控、角色职责单一）；单文件自包含 HTML 产物（无外部依赖，杜绝构建失败面）
+- **Agent 管线**：PM→架构→设计→工程→测试五角色**文档接力**（每角色只拿 System+User，上游产物以文档注入，不带对话历史——token 可控、角色职责单一）；产物为 **React 单组件 `src/App.jsx`**（沙箱模板 main.jsx 挂载、vite HMR 热更、Tailwind 可用；完整性由括号配平+export default 双校验把关）
 - **模型组合**：文档角色 qwen-max；工程/测试 qwen3.8-flash + thinking（`thinking_budget` 封顶——实测 flash 思考不受 max_tokens 约束、单独计费，不封顶会烧穿预算）+ 16K 输出顶格 + 截断自动续写
 - **质量闸门**：headless 浏览器实测（真实点击"开始"按钮、按键、canvas 像素 diff、HUD diff、控制台/网络错误）+ Tester 静态审查双信号，PASS 才放行
 
@@ -39,7 +39,7 @@ deploy/       compose 十容器栈：traefik/postgres/redis/minio/server/web/adm
 | 取舍 | 决策 | 理由 |
 |---|---|---|
 | Agent 上下文 | 文档接力，不带对话历史 | token 可控、可复现；对话历史会让角色输出漂移 |
-| 产物形态 | 单文件自包含 HTML | 消灭依赖安装/构建失败这一整类问题，headless 可确定性自检 |
+| 产物形态 | React 单组件（src/App.jsx），沙箱即 Vite+React+Tailwind | 早期为自包含单文件 HTML——6-8h 预算内确定性最高的形态（消灭构建/依赖失败类缺陷）；"能否支持 React"评估后演进：白拿 HMR/组件化，smoke 捕获 vite error overlay 兜住新增编译错失败面，实测同 prompt **首轮 VERDICT PASS / 0 修复 / 1.8 credits** |
 | 质量闭环 | VERDICT 契约 + headless 实测双闸门 | 静态审查会误判（曾把标准 rAF 时间累积判为死循环），实测会漏报（按钮菜单游戏），双信号互补 |
 | 工程师模型 | qwen3.8-flash+思考而非 qwen-max | 老 `qwen-max` 别名无思考/8K 输出；flash 思考+131K 输出，但必须 `thinking_budget` 封顶，否则单次生成烧穿预算 |
 | 预算 | round 级输出 token/墙钟双上限 + 修复环内强制 | 修复环天然烧 token，不设闸门会无限跑 |
@@ -58,7 +58,7 @@ deploy/       compose 十容器栈：traefik/postgres/redis/minio/server/web/adm
 
 ## 如果继续投入：优先级判断
 
-1. **同产物迭代**（最高）：把上一版产物+实测报告注入下一轮工程师生成，替代"从头重写"——收敛速度和成本都会显著改善
+1. **同产物迭代**（最高）：把上一版 App.jsx + 实测报告注入下一轮工程师生成，替代"从头重写"——收敛速度和成本都会显著改善；进一步演进为完整 React 工程（多文件 + 按文件修复），编辑器文件树与发布构建链路均已就绪
 2. **失败信号直注修复指令**：smoke 的具体失败（哪个按钮、什么现象）直接结构化注入（管线已预留注入口）
 3. 模型分层热切换：免费档 flash / 付费档 qwen4-max（同 key 实测可用，改一行配置）
 4. 生产化：HTTPS+域名、Stripe、 coder 模型接入

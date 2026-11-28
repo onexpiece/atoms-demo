@@ -29,16 +29,26 @@ const liveCode = computed<string | null>(() => {
   }
   return null;
 });
+/** 最新产物文件名（Q9 React 产物模式 src/App.jsx；历史消息回退 index.html） */
+const liveArtifact = computed(() => {
+  const msgs = messageStore.messages;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i]!.type === 'code') {
+      return (msgs[i]!.metadata as { artifact?: string }).artifact ?? 'index.html';
+    }
+  }
+  return 'index.html';
+});
 const editorFiles = computed(() => {
   const seen = new Map<string, TimelineEntry>();
   for (const e of timelineStore.entries) {
     if (e.block_type === 'Editor' && e.file) seen.set(e.file, e);
   }
   if (liveCode.value !== null) {
-    const base = seen.get('index.html');
-    seen.set('index.html', {
+    const base = seen.get(liveArtifact.value);
+    seen.set(liveArtifact.value, {
       index: base?.index ?? -1, block_type: 'Editor', block_owner: 'engineer',
-      file: 'index.html', src_path: 'index.html', is_running: false,
+      file: liveArtifact.value, src_path: liveArtifact.value, is_running: false,
       content: liveCode.value, content_index: base?.content_index ?? null,
       version: base?.version ?? '', created_at: base?.created_at ?? ''
     });
