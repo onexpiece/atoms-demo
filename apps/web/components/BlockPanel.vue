@@ -183,23 +183,23 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.panel { display: flex; flex-direction: column; height: 100%; background: var(--surface); min-width: 0; }
-.tabs { display: flex; gap: 2px; padding: 10px 12px 0; border-bottom: 1px solid var(--border); background: var(--surface); }
-.tabs button { color: var(--muted); font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px 8px 0 0; border-bottom: 2px solid transparent; }
-.tabs button:hover { color: var(--text); background: var(--bg); }
-.tabs button.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--primary-soft); }
+.panel { display: flex; flex-direction: column; height: calc(100% - 20px); margin: 10px; background: var(--surface); min-width: 0; border: 1.5px solid var(--primary-border); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-lg); }
+.tabs { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.tabs button { color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 5px 14px; border-radius: 999px; border: 1px solid transparent; }
+.tabs button:hover { color: var(--text); background: var(--surface-2); }
+.tabs button.active { color: #fff; background: var(--primary); border-color: var(--primary); }
 .editor { display: flex; flex: 1; min-height: 0; background: var(--code-bg); }
 .file-list { width: 190px; border-right: 1px solid #21262d; overflow-y: auto; padding: 8px 6px; background: #161b22; }
-.file-list button { display: block; width: 100%; text-align: left; color: #9da7b3; padding: 5px 8px; font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-list button { display: block; width: 100%; text-align: left; color: var(--muted); padding: 5px 8px; font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-list button:hover { color: var(--code-text); background: #21262d; }
 .file-list button.active { color: #79c0ff; background: #1f2937; }
 .file-content { flex: 1; overflow: auto; margin: 0; padding: 14px 16px; font-size: 12.5px; line-height: 1.65; color: var(--code-text); background: var(--code-bg); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
 .terminal { flex: 1; min-height: 0; overflow-y: auto; background: var(--code-bg); color: var(--code-text); padding: 14px 16px; }
 .term-entry pre { margin: 0 0 10px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
-.running { color: #d29922; font-size: 12px; }
+.running { color: var(--warn); font-size: 12px; }
 .preview { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .preview-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; background: var(--bg); text-align: center; padding: 20px; }
-.preview iframe { flex: 1; border: none; width: 100%; background: #fff; }
+.preview iframe { flex: 1; border: none; width: 100%; background: var(--bg); }
 .preview-bar { display: flex; gap: 10px; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); background: var(--surface); }
 .bar-right { display: flex; gap: 8px; align-items: center; }
 .preview-bar a { color: var(--primary); font-weight: 600; text-decoration: none; }
@@ -209,20 +209,20 @@ onMounted(() => {
 .versions { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; background: var(--bg); }
 .vcard { display: flex; gap: 14px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; margin-bottom: 12px; background: var(--surface); box-shadow: var(--shadow); }
 .cover { width: 168px; height: 105px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
-.cover.placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; font-weight: 800; font-size: 22px; }
+.cover.placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--primary), #7c5cff); color: #fff; font-weight: 800; font-size: 22px; }
 .vinfo { flex: 1; min-width: 0; }
 .vhead { display: flex; gap: 8px; align-items: center; }
 .vhead strong { font-size: 15px; }
 .vstatus { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 10px; }
-.bs-success { color: var(--success); background: #dafbe1; }
-.bs-running, .bs-pending { color: var(--warn); background: #fff8c5; }
-.bs-failed { color: var(--danger); background: #ffebe9; }
+.bs-success { color: var(--success); background: var(--success-soft); }
+.bs-running, .bs-pending { color: var(--warn); background: var(--warn-soft); }
+.bs-failed { color: var(--danger); background: var(--danger-soft); }
 .vsummary { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
 .stages { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .stage { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 1px 7px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
-.ss-success { border-color: #a7e3b0; color: var(--success); background: #f0fff4; }
-.ss-running { border-color: #eed888; color: var(--warn); background: #fffbeb; }
-.ss-failed { border-color: #ffcecb; color: var(--danger); background: #fff5f5; }
+.ss-success { border-color: var(--success-border); color: var(--success); background: var(--success-soft); }
+.ss-running { border-color: var(--warn-border); color: var(--warn); background: var(--warn-soft); }
+.ss-failed { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
 .vactions { display: flex; gap: 8px; }
 .vactions a, .vactions button { font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 3px 12px; text-decoration: none; color: var(--primary); }
 .vactions a:hover, .vactions button:hover { border-color: var(--primary); background: var(--primary-soft); }

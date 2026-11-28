@@ -11,18 +11,18 @@ const emit = defineEmits<{
 }>();
 
 const ROLE_META: Record<string, { label: string; avatar: string; color: string }> = {
-  user: { label: '我', avatar: '🧑', color: '#57606a' },
-  PM: { label: '产品经理', avatar: '📋', color: '#bf8700' },
-  Architect: { label: '架构师', avatar: '🏗️', color: '#cf222e' },
-  Designer: { label: '设计师', avatar: '🎨', color: '#8250df' },
-  Engineer: { label: '工程师', avatar: '🛠️', color: '#1a7f37' },
-  Tester: { label: '测试工程师', avatar: '🧪', color: '#0969da' },
-  Leader: { label: 'Leader', avatar: '🧭', color: '#8250df' },
-  Researcher: { label: 'Researcher', avatar: '🔬', color: '#0969da' },
-  Analyst: { label: 'Analyst', avatar: '📊', color: '#e16f24' },
-  System: { label: '系统', avatar: '⚠️', color: '#cf222e' }
+  user: { label: '我', avatar: '🧑', color: 'var(--muted)' },
+  PM: { label: '产品经理', avatar: '📋', color: '#e3b341' },
+  Architect: { label: '架构师', avatar: '🏗️', color: 'var(--danger)' },
+  Designer: { label: '设计师', avatar: '🎨', color: '#d2a8ff' },
+  Engineer: { label: '工程师', avatar: '🛠️', color: 'var(--success)' },
+  Tester: { label: '测试工程师', avatar: '🧪', color: 'var(--primary)' },
+  Leader: { label: 'Leader', avatar: '🧭', color: '#d2a8ff' },
+  Researcher: { label: 'Researcher', avatar: '🔬', color: 'var(--primary)' },
+  Analyst: { label: 'Analyst', avatar: '📊', color: '#ffa657' },
+  System: { label: '系统', avatar: '⚠️', color: 'var(--danger)' }
 };
-const meta = computed(() => ROLE_META[props.message.role] ?? { label: props.message.role, avatar: '🤖', color: '#57606a' });
+const meta = computed(() => ROLE_META[props.message.role] ?? { label: props.message.role, avatar: '🤖', color: 'var(--muted)' });
 const fullText = computed(() =>
   props.message.content.filter((d): d is { insert: string } => 'insert' in d).map((d) => d.insert).join('')
 );
@@ -106,21 +106,21 @@ function actionOf(uuid: string): ToolAction | undefined {
 .msg { margin: 14px 0; }
 .msg-role { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; }
 .avatar { font-size: 15px; }
-.code-card { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-left: 3px solid #1a7f37; border-radius: 8px; padding: 10px 14px; background: var(--surface); box-shadow: var(--shadow); }
+.code-card { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-left: 3px solid var(--success); border-radius: 8px; padding: 10px 14px; background: var(--surface); box-shadow: var(--shadow); }
 .cc-icon { font-size: 18px; }
 .cc-main { flex: 1; min-width: 0; }
 .cc-title { font-weight: 700; font-size: 13.5px; font-family: ui-monospace, Consolas, monospace; }
 .cc-size { font-weight: 600; font-size: 12px; color: var(--muted); margin-left: 8px; }
 .cc-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.error-body { border: 1px solid #ffcecb; border-left: 3px solid var(--danger); border-radius: 8px; padding: 10px 14px; background: #fff5f5; }
+.error-body { border: 1px solid var(--danger-border); border-left: 3px solid var(--danger); border-radius: 8px; padding: 10px 14px; background: var(--danger-soft); }
 .fold { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px dashed var(--border); background: var(--bg); border-radius: 8px; padding: 6px 12px; margin-bottom: 4px; font-size: 12.5px; color: var(--muted); }
 .fold:hover { border-color: var(--primary); color: var(--text); }
 .fold-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold-mark { font-size: 11px; font-weight: 700; white-space: nowrap; }
 .badge { font-size: 10.5px; font-weight: 700; background: var(--primary-soft); color: var(--primary); border-radius: 999px; padding: 1px 9px; }
-.badge.ok { background: #dafbe1; color: var(--success); }
-.badge.bad { background: #ffebe9; color: var(--danger); }
-.role-user .msg-body { background: var(--primary-soft); border: 1px solid #c3d7fe; border-radius: 12px; padding: 10px 14px; }
+.badge.ok { background: var(--success-soft); color: var(--success); }
+.badge.bad { background: var(--danger-soft); color: var(--danger); }
+.role-user .msg-body { background: var(--primary-soft); border: 1px solid var(--primary-border); border-radius: 12px; padding: 10px 14px; }
 .msg-body.report { border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 8px; padding: 12px 14px; background: var(--surface); box-shadow: var(--shadow); }
 .msg-text { white-space: pre-wrap; word-break: break-word; line-height: 1.7; font-size: 14px; }
 .msg-thinking { color: var(--muted); font-size: 13px; }

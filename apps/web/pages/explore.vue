@@ -31,11 +31,11 @@ onMounted(async () => {
 <style scoped>
 .explore { max-width: 860px; margin: 0 auto; padding: 16px; }
 .bar { display: flex; gap: 14px; align-items: center; margin-bottom: 16px; }
-.bar a { color: #0969da; text-decoration: none; font-size: 13px; }
+.bar a { color: var(--primary); text-decoration: none; font-size: 13px; }
 .bar h2 { font-size: 18px; margin: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.card { display: flex; flex-direction: column; gap: 6px; border: 1px solid #d0d7de; border-radius: 10px; padding: 14px; text-decoration: none; color: inherit; }
-.card:hover { border-color: #0969da; }
-.muted { color: #8b949e; font-size: 12px; }
-.err { color: #cf222e; }
+.card { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-decoration: none; color: inherit; }
+.card:hover { border-color: var(--primary); }
+.muted { color: var(--muted); font-size: 12px; }
+.err { color: var(--danger); }
 </style>

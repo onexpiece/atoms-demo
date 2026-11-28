@@ -39,9 +39,9 @@ async function submit(): Promise<void> {
 .card { max-width: 400px; margin: 12vh auto; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; box-shadow: var(--shadow); }
 h2 { margin: 0 0 20px; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
 input { display: block; width: 100%; margin: 10px 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-size: 14px; transition: border-color .15s, box-shadow .15s; }
-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); background: #fff; }
+input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(76,141,255,.22); background: var(--surface-2); }
 button { width: 100%; margin-top: 14px; padding: 11px; border: none; border-radius: var(--radius); background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; box-shadow: var(--shadow); }
-button:hover:not(:disabled) { background: #1d4ed8; }
+button:hover:not(:disabled) { background: var(--primary-strong); }
 .err { color: var(--danger); font-size: 13px; min-height: 18px; margin: 6px 0 0; }
 .muted { color: var(--muted); font-size: 13px; margin-top: 16px; }
 </style>

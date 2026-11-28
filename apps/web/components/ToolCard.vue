@@ -34,13 +34,13 @@ const statusText = { running: '执行中', success: '成功', failed: '失败' }
 <style scoped>
 .tool-card {
   display: inline-flex; align-items: center; gap: 6px;
-  border: 1px solid var(--border, #d0d7de); border-radius: 8px;
-  padding: 4px 10px; margin: 4px 6px 4px 0; background: var(--card-bg, #f6f8fa);
+  border: 1px solid var(--border, var(--border)); border-radius: 8px;
+  padding: 4px 10px; margin: 4px 6px 4px 0; background: var(--card-bg, var(--surface-2));
   cursor: pointer; font-size: 12px; max-width: 100%;
 }
-.tool-card:hover { border-color: #0969da; }
-.tool-file { font-family: monospace; color: #57606a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
-.tool-status.st-running { color: #9a6700; }
-.tool-status.st-success { color: #1a7f37; }
-.tool-status.st-failed { color: #cf222e; }
+.tool-card:hover { border-color: var(--primary); }
+.tool-file { font-family: monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.tool-status.st-running { color: var(--warn); }
+.tool-status.st-success { color: var(--success); }
+.tool-status.st-failed { color: var(--danger); }
 </style>

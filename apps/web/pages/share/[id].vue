@@ -54,12 +54,12 @@ async function remix() {
 
 <style scoped>
 .share { max-width: 860px; margin: 0 auto; padding: 16px; }
-.bar { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #d0d7de; }
+.bar { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .bar strong { flex: 1; }
-.bar a { color: #0969da; text-decoration: none; font-size: 13px; }
-.ro { font-size: 12px; background: #fff8c5; border-radius: 4px; padding: 1px 8px; }
-.bar button { border: none; background: #0969da; color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.bar a { color: var(--primary); text-decoration: none; font-size: 13px; }
+.ro { font-size: 12px; background: var(--warn-soft); border-radius: 4px; padding: 1px 8px; }
+.bar button { border: none; background: var(--primary); color: #fff; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
 .messages { padding: 12px 0; }
-.err { color: #cf222e; }
-.muted { color: #8b949e; }
+.err { color: var(--danger); }
+.muted { color: var(--muted); }
 </style>
