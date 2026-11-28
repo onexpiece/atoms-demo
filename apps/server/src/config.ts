@@ -27,6 +27,8 @@ const envSchema = z.object({
   MINIO_BUCKET_PUBLISHES: z.string().default('publishes'),
   RATE_USER_PER_MIN: z.coerce.number().default(60),
   RATE_WORKSPACE_PER_MIN: z.coerce.number().default(300),
+  DEMO_ACCOUNT_EMAIL: z.string().default('demo@atoms.demo'),
+  DEMO_ACCESS_TOKEN: z.string().default(''),
   MONITOR_TARGETS: z.string().default(''),
   PROMETHEUS_URL: z.string().default('http://prometheus:9090')
 });

@@ -95,6 +95,10 @@ export function registerAuthRoutes(app: FastifyInstance, cfg: AppConfig, db: Db)
 
   app.post('/auth/login', { config: { public: true } }, async (request) => {
     const input = loginSchema.parse(request.body);
+    // 演示账号是公网免注册入口：配置了访问码后，仅持码者可用（防止爬过 README/登录页的路人直登烧额度）
+    if (cfg.DEMO_ACCESS_TOKEN && input.email === cfg.DEMO_ACCOUNT_EMAIL && input.access_token !== cfg.DEMO_ACCESS_TOKEN) {
+      throw new ApiError(ErrCode.FORBIDDEN, '演示账号需要访问码（见分享给你的演示链接）');
+    }
     const row = await db.withAdmin(async (c) => {
       const r = await c.query('SELECT * FROM users WHERE email = $1', [input.email]);
       return r.rows[0] as (Parameters<typeof toDetail>[0] & { password_hash: string }) | undefined;

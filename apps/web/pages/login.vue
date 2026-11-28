@@ -6,12 +6,23 @@ const email = ref('');
 const password = ref('');
 const err = ref('');
 const busy = ref(false);
+const access = ref('');
+
+onMounted(() => {
+  const fromUrl = route.query.t;
+  const saved = localStorage.getItem('atoms.access');
+  access.value = typeof fromUrl === 'string' && fromUrl ? fromUrl : saved ?? '';
+  if (access.value) localStorage.setItem('atoms.access', access.value);
+});
 
 async function submit(): Promise<void> {
   busy.value = true;
   err.value = '';
   try {
-    const r = await call<AuthResult>('/auth/login', { method: 'POST', body: JSON.stringify({ email: email.value, password: password.value }) });
+    const r = await call<AuthResult>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.value, password: password.value, access_token: access.value || undefined })
+    });
     localStorage.setItem('atoms.token', r.token);
     localStorage.setItem('atoms.workspace', String(r.workspaces[0]?.id ?? ''));
     localStorage.setItem('atoms.uid', String(r.user.id));
@@ -43,7 +54,7 @@ async function demoLogin(): Promise<void> {
     <input v-model="password" type="password" placeholder="密码" autocomplete="current-password" />
     <p class="err">{{ err }}</p>
     <button :disabled="busy || !email || !password" @click="submit">登录</button>
-    <button class="demo" :disabled="busy" @click="demoLogin">演示账号一键进入（免注册）</button>
+    <button class="demo" v-if="access" :disabled="busy" @click="demoLogin">演示账号一键进入（免注册）</button>
     <p class="muted">没有账号？<NuxtLink to="/register">注册</NuxtLink></p>
   </div>
 </template>
