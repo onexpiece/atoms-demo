@@ -192,6 +192,15 @@ export function registerCollabRoutes(app: FastifyInstance, db: Db, orch: Orchest
       const b64 = await orch.driver.exec(srcHandle, ['base64', '-w0', rel], { timeoutMs: 30000 });
       if (b64.exitCode === 0) await orch.driver.writeFileBase64(dstHandle, rel, b64.stdout.trim());
     }
+    // 镜像源 chat 的 block_timeline（编辑器与产物判定数据源）——否则 Remix 后编辑器为空（Q10 修复）
+    await db.withWorkspace(wsId!, userId, async (c) =>
+      c.query(
+        `INSERT INTO block_timeline(chat_id, workspace_id, index, block_type, block_owner, file_key, src_path, is_running, content, content_index, version, created_at)
+         SELECT $1, $2, index, block_type, block_owner, file_key, src_path, is_running, content, content_index, version, now()
+         FROM block_timeline WHERE chat_id=$3`,
+        [newId, wsId, id]
+      )
+    );
     const probeUrl = orch.driver.kind === 'docker-local' ? `http://traefik/preview/${newId}/` : dstHandle.devUrl;
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
