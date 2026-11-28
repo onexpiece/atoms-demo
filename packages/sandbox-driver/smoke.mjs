@@ -48,6 +48,8 @@ try {
   }
   const hud0 = await page.evaluate(() => document.body.innerText.match(/TIME:.*|LAP:.*|得分.*|分数.*|SCORE.*|时间.*|长度.*|LEVEL.*/g)?.join('|') ?? '');
   const canvas0 = await page.evaluate(() => document.querySelector('canvas')?.toDataURL() ?? '');
+  // DOM 网格类游戏（2048/棋类，无 canvas）用 root 文本签名判定推进，避免假阴性
+  const dom0 = await page.evaluate(() => (document.querySelector('#root') ?? document.body).innerText);
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Space']) {
     await page.keyboard.press(key);
     await page.waitForTimeout(200);
@@ -57,10 +59,12 @@ try {
   await page.keyboard.up('ArrowUp');
   const hud1 = await page.evaluate(() => document.body.innerText.match(/TIME:.*|LAP:.*|得分.*|分数.*|SCORE.*|时间.*|长度.*|LEVEL.*/g)?.join('|') ?? '');
   const canvas1 = await page.evaluate(() => document.querySelector('canvas')?.toDataURL() ?? '');
+  const dom1 = await page.evaluate(() => (document.querySelector('#root') ?? document.body).innerText);
   const canvasMoved = canvas0 && canvas1 && canvas0 !== canvas1;
   const hudMoved = hud0 && hud0 !== hud1;
-  if ((hud0 || canvas0) && !canvasMoved && !hudMoved) {
-    errors.push('gameplay frozen: HUD and canvas not advancing after start + ArrowUp');
+  const domMoved = dom0 !== dom1;
+  if (!canvasMoved && !hudMoved && !domMoved) {
+    errors.push('gameplay frozen: HUD/canvas/DOM not advancing after start + ArrowUp');
   }
   // 网站类交互：FAQ 手风琴展开（headless 可见上下文，transition 正常推进）
   const faqBtn = await page.$('#faq button');

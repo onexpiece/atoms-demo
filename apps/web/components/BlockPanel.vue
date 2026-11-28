@@ -44,17 +44,63 @@ const editorFiles = computed(() => {
   for (const e of timelineStore.entries) {
     if (e.block_type === 'Editor' && e.file) seen.set(e.file, e);
   }
-  if (liveCode.value !== null) {
-    const base = seen.get(liveArtifact.value);
+  // 流式期间（尚无落盘 timeline）用最新消息合成主文件占位；落盘后以多文件 timeline 为准
+  if (liveCode.value !== null && seen.size === 0) {
     seen.set(liveArtifact.value, {
-      index: base?.index ?? -1, block_type: 'Editor', block_owner: 'engineer',
+      index: -1, block_type: 'Editor', block_owner: 'engineer',
       file: liveArtifact.value, src_path: liveArtifact.value, is_running: false,
-      content: liveCode.value, content_index: base?.content_index ?? null,
-      version: base?.version ?? '', created_at: base?.created_at ?? ''
+      content: liveCode.value, content_index: null, version: '', created_at: ''
     });
   }
   return [...seen.values()];
 });
+/** atoms 式可折叠目录树（Q12）：把文件路径聚合成 dir/file 行 */
+interface TreeRow { kind: 'dir' | 'file'; path: string; name: string; depth: number }
+const collapsed = ref<Set<string>>(new Set());
+const treeRows = computed<TreeRow[]>(() => {
+  const dirs = new Map<string, { name: string; depth: number; children: string[] }>();
+  const files: { path: string; name: string; depth: number }[] = [];
+  const ensureDir = (path: string, name: string, depth: number) => {
+    if (!dirs.has(path)) dirs.set(path, { name, depth, children: [] });
+    return dirs.get(path)!;
+  };
+  for (const f of editorFiles.value) {
+    const parts = f.file.split('/');
+    let cur = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      const parent = cur;
+      cur = cur ? `${cur}/${parts[i]}` : parts[i]!;
+      ensureDir(cur, parts[i]!, i);
+      if (parent) dirs.get(parent)!.children.push(cur);
+    }
+    files.push({ path: f.file, name: parts[parts.length - 1]!, depth: parts.length - 1 });
+    if (cur) dirs.get(cur)!.children.push(f.file);
+  }
+  const rows: TreeRow[] = [];
+  const walkDir = (path: string) => {
+    const d = dirs.get(path)!;
+    rows.push({ kind: 'dir', path, name: d.name, depth: d.depth });
+    if (collapsed.value.has(path)) return;
+    const childDirs = [...new Set(d.children.filter((c) => dirs.has(c)))].sort();
+    const childFiles = d.children.filter((c) => !dirs.has(c)).sort();
+    for (const cd of childDirs) walkDir(cd);
+    for (const cf of childFiles) {
+      const f = files.find((x) => x.path === cf)!;
+      rows.push({ kind: 'file', path: cf, name: f.name, depth: f.depth });
+    }
+  };
+  const roots = [...dirs.values()].filter((d) => d.depth === 0).map((d) => d.name).sort();
+  for (const r of roots) walkDir(r);
+  for (const f of files.filter((x) => x.depth === 0).sort((a, b) => a.path.localeCompare(b.path))) {
+    rows.push({ kind: 'file', path: f.path, name: f.name, depth: 0 });
+  }
+  return rows;
+});
+function toggleDir(path: string) {
+  const s = new Set(collapsed.value);
+  if (s.has(path)) s.delete(path); else s.add(path);
+  collapsed.value = s;
+}
 const currentFile = computed(() =>
   editorFiles.value.find((f) => f.file === props.activeFile) ?? editorFiles.value[editorFiles.value.length - 1]
 );
@@ -110,11 +156,21 @@ onMounted(() => {
 
     <div v-if="props.activeBlock === 'Editor'" class="editor">
       <div class="file-list">
-        <button
-          v-for="f in editorFiles" :key="f.file"
-          :class="{ active: currentFile?.file === f.file }"
-          @click="emit('select', 'Editor', f.file)"
-        >{{ f.file }}</button>
+        <template v-for="row in treeRows" :key="row.kind + row.path">
+          <button
+            v-if="row.kind === 'dir'"
+            class="tree-dir"
+            :style="{ paddingLeft: (8 + row.depth * 12) + 'px' }"
+            @click="toggleDir(row.path)"
+          >{{ collapsed.has(row.path) ? '▸' : '▾' }} {{ row.name }}</button>
+          <button
+            v-else
+            class="tree-file"
+            :class="{ active: currentFile?.file === row.path }"
+            :style="{ paddingLeft: (20 + row.depth * 12) + 'px' }"
+            @click="emit('select', 'Editor', row.path)"
+          >{{ row.name }}</button>
+        </template>
         <div v-if="!editorFiles.length" class="empty">暂无文件</div>
       </div>
       <pre class="file-content">{{ currentFile?.content ?? '' }}</pre>
@@ -189,10 +245,11 @@ onMounted(() => {
 .tabs button:hover { color: var(--text); background: var(--surface-2); }
 .tabs button.active { color: #fff; background: var(--primary); border-color: var(--primary); }
 .editor { display: flex; flex: 1; min-height: 0; background: var(--code-bg); }
-.file-list { width: 190px; border-right: 1px solid #21262d; overflow-y: auto; padding: 8px 6px; background: #161b22; }
-.file-list button { display: block; width: 100%; text-align: left; color: var(--muted); padding: 5px 8px; font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-list { width: 220px; border-right: 1px solid #21262d; overflow-y: auto; padding: 8px 6px; background: #161b22; }
+.file-list button { display: block; width: 100%; text-align: left; color: var(--muted); padding: 4px 8px; font-size: 12px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-list button:hover { color: var(--code-text); background: #21262d; }
-.file-list button.active { color: #79c0ff; background: #1f2937; }
+.tree-dir { color: #9da7b3; font-weight: 600; }
+.tree-file.active { color: #79c0ff; background: #1f2937; }
 .file-content { flex: 1; overflow: auto; margin: 0; padding: 14px 16px; font-size: 12.5px; line-height: 1.65; color: var(--code-text); background: var(--code-bg); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; }
 .terminal { flex: 1; min-height: 0; overflow-y: auto; background: var(--code-bg); color: var(--code-text); padding: 14px 16px; }
 .term-entry pre { margin: 0 0 10px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
