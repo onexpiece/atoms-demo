@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Queue } from 'bullmq';
 import type { Server as SocketServer } from 'socket.io';
+import type { Readable } from 'node:stream';
 import {
   ApiError,
   ErrCode,
@@ -8,22 +9,33 @@ import {
   SocketEvents,
   ok,
   publishInputSchema,
+  restoreResultSchema,
   versionDetailSchema,
   versionStageSchema,
   type VersionDetail
 } from '@atoms/protocol';
+import type { SandboxDriver } from '@atoms/sandbox-driver';
 import type { Db } from '../db.js';
+import { writeArtifactFiles, type ArtifactFile } from '../pipeline.js';
 import { emitToChat } from '../socket.js';
 import type { Storage } from '../storage.js';
 import { mimeOf } from '../storage.js';
 
 const ws = { workspace: true };
 
+async function streamToBuffer(s: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const c of s) chunks.push(Buffer.from(c));
+  return Buffer.concat(chunks);
+}
+
 export function registerPublishRoutes(
   app: FastifyInstance,
   db: Db,
   publishQueue: Queue,
-  io: SocketServer
+  io: SocketServer,
+  storage: Storage,
+  driver: SandboxDriver
 ): void {
   const requireChat = async (chatId: string, wsId: number, userId: number) => {
     const r = await db.withWorkspace(wsId, userId, async (c) =>
@@ -109,6 +121,36 @@ export function registerPublishRoutes(
     );
     await publishQueue.add('publish', { chatId: id, ws: wsId, uid: userId, version: v, summary: row.summary }, { attempts: 1 });
     return ok({ version: v });
+  });
+
+  app.post('/chats/:id/versions/:v/restore', { config: { ...ws, perm: 'deployment:manage' } }, async (request) => {
+    const { id, v } = request.params as { id: string; v: string };
+    const { workspaceId: wsId, userId } = request.ctx;
+    await requireChat(id, wsId!, userId);
+    const row = await db.withWorkspace(wsId!, userId, async (c) =>
+      (await c.query('SELECT build_status FROM versions WHERE chat_id=$1 AND version=$2', [id, v])).rows[0]
+    );
+    if (!row) throw new ApiError(ErrCode.BAD_REQUEST, '版本不存在');
+    if (row.build_status !== 'success') throw new ApiError(ErrCode.BAD_REQUEST, '仅已发布成功的版本可恢复');
+    const active = await db.withAdmin(async (c) =>
+      (await c.query(`SELECT 1 FROM rounds WHERE chat_id=$1 AND status IN ('queued','running')`, [id])).rowCount
+    );
+    if (active) throw new ApiError(ErrCode.BAD_REQUEST, '运行中不可恢复版本');
+    const keys = await storage.listSources(id, v);
+    if (!keys.length) throw new ApiError(ErrCode.BAD_REQUEST, '该版本无源码快照（发布于源码快照功能之前），无法恢复到编辑态');
+    const files: ArtifactFile[] = [];
+    for (const rel of keys) {
+      const buf = await streamToBuffer(await storage.getSource(id, v, rel));
+      files.push({ path: rel, code: buf.toString('utf8') });
+    }
+    const handle = await driver.ensure(id);
+    await writeArtifactFiles({ driver, handle, db, io, chatId: id, ws: wsId!, uid: userId }, files);
+    const rev = await db.withWorkspace(wsId!, userId, async (c) => {
+      await c.query('UPDATE chats SET revision=revision+1, updated_at=now() WHERE chat_id=$1', [id]);
+      return (await c.query<{ revision: number }>('SELECT revision FROM chats WHERE chat_id=$1', [id])).rows[0]!.revision;
+    });
+    emitToChat(io, id, SocketEvents.CHAT_UPDATE, { chat_id: id, revision: rev, status: 'ready', active_round: null });
+    return ok(restoreResultSchema.parse({ version: v, restored_files: files.length }));
   });
 }
 

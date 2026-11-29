@@ -5,6 +5,7 @@ import {
   forkInputSchema,
   publishInputSchema,
   publishStageSchema,
+  restoreResultSchema,
   versionDetailSchema,
   versionPayloadSchema,
   versionStageSchema
@@ -53,5 +54,10 @@ describe('P2 发布契约', () => {
   it('发布成本为整数 quota', () => {
     expect(Number.isInteger(PUBLISH_COST_QUOTA)).toBe(true);
     expect(PUBLISH_COST_QUOTA).toBe(50000);
+  });
+
+  it('restore 结果契约（编辑态版本恢复）', () => {
+    expect(restoreResultSchema.parse({ version: 'v1', restored_files: 3 }).restored_files).toBe(3);
+    expect(restoreResultSchema.safeParse({ version: 'v1', restored_files: 1.5 }).success).toBe(false);
   });
 });

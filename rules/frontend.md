@@ -34,7 +34,7 @@
 ## 管理面（apps/admin，ADR-0004）
 - 独立应用 + 独立入口 `http://{ip}/admin/`（base=/admin/，ADR-0007）；业务 bundle 禁止 import admin 代码/路由/菜单；共享仅限 packages/ui 与 packages/protocol。
 - 与业务同源（IP 直连形态）：storage key 命名空间隔离（`atoms.admin.*` vs `atoms.*`），cookie 若用则 Path=/admin；4403 统一跳无权限/登录页，不得静默失败。
-- 路径前缀 base 硬约束：web router base=/、admin base=/admin/、沙箱 Vite base=/preview/{chat}/、发布构建 base=/pub/{chat}/{v}/；资源与 HMR 路径必须与 base 一致。
+- 路径前缀 base 硬约束：web router base=/、admin base=/admin/、沙箱 Vite base=/preview/{chat}/、发布构建 base=/pub/{chat}/{v}/；资源与 HMR 路径必须与 base 一致。预览/发布产物经独立 :8081 异源入口访问（ADR-0012）：前端以 `location.hostname:previewPort` 构造预览/版本链接/封面，主站 :80 不服务生成代码（旧链接 301）。
 - 监控页：overview 10s 轮询状态表 + series 时序图；服务 down 红态与队列积压 banner；禁止直连 Prometheus/Grafana。
 - 用户禁用/模型禁用等破坏性操作必须二次确认 + 展示审计落库提示；表单 zod 校验。
 

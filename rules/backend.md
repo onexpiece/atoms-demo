@@ -25,7 +25,7 @@
 - 文件快照内容地址：`.storage/{idx}/{hash8}/{name}`；view/download 校验 chat 归属与路径穿越。
 
 ## 沙箱
-- SandboxDriver 接口：`ensure/wake/sleep/exec/readFile/writeFile/screenshot/destroy`；docker 与 local-process 双实现；沙箱初始化注入 Vite base=/preview/{chat_id}/，发布构建 base=/pub/{chat_id}/{v}/（ADR-0007）。
+- SandboxDriver 接口：`ensure/wake/sleep/exec/readFile/writeFile/screenshot/destroy`；docker 与 local-process 双实现；沙箱初始化注入 Vite base=/preview/{chat_id}/，发布构建 base=/pub/{chat_id}/{v}/（ADR-0007）。沙箱容器与 /pub router 挂 Traefik `webpreview`(:8081) 入口实现异源隔离（ADR-0012）；:80 对 /preview /pub 301 跳转；ensure 迁移旧入口标签（卷保留）。
 - 容器：no-new-privileges、资源限额、持久卷独立、egress 白名单；local-process 仅限开发环境且启动时显式告警。
 - sleep/wake：空闲阈值 stop；preview 代理遇 stopped 先 wake 再转发；wake 失败返回可重试错误而非挂死。
 

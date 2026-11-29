@@ -75,7 +75,7 @@ export function buildApp(cfg: AppConfig, db: Db, redis: Redis) {
       registerAuthRoutes(scope, cfg, db);
       registerAdminRoutes(scope, cfg, db, redis, queue, io);
       registerChatRoutes(scope, db, queue, io, orch);
-      registerPublishRoutes(scope, db, publishQueue, io);
+      registerPublishRoutes(scope, db, publishQueue, io, storage, orch.driver);
       registerCollabRoutes(scope, db, orch);
     },
     { prefix: '/api/v1' }

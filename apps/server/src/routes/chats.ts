@@ -350,7 +350,7 @@ export function registerChatRoutes(
     );
     // 文件拷贝会触发 vite 重启；且 Traefik 发现新容器有传播延迟——按驱动形态探测真实访问路径
     const probeUrl = orch.driver.kind === 'docker-local'
-      ? `http://traefik/preview/${newId}/`
+      ? `http://traefik:8081/preview/${newId}/`
       : dstHandle.devUrl;
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {

@@ -108,8 +108,14 @@ const terminalEntries = computed(() => timelineStore.entries.filter((e) => e.blo
 const successVersions = computed(() => versionStore.versions.filter((v) => v.build_status === 'success'));
 /** 真实落盘产物（tool_actions/timeline）；无产物时预览区给引导文案而不是空白模板页 */
 const hasArtifact = computed(() => timelineStore.entries.some((e) => e.block_type === 'Editor'));
+const previewPort = Number(useRuntimeConfig().public.previewPort) || 0;
+/** 预览/发布产物走独立端口异源入口（ADR-0012）：与主站不同源，生成代码无法读取主站 localStorage 凭据。
+ *  previewPort=0 时为 L2 裸 dev 降级形态，保持同源相对路径（devProxy）。 */
+const previewOrigin = ref('');
 const previewSrc = computed(() =>
-  previewSource.value === 'dev' ? `/preview/${props.chatId}/` : `/pub/${props.chatId}/${previewSource.value}/`
+  previewSource.value === 'dev'
+    ? `${previewOrigin.value}/preview/${props.chatId}/`
+    : `${previewOrigin.value}/pub/${props.chatId}/${previewSource.value}/`
 );
 
 function selectTab(t: string) {
@@ -118,18 +124,35 @@ function selectTab(t: string) {
 
 async function probeAndWake() {
   if (previewSource.value !== 'dev') return;
-  const r = await fetch(previewSrc.value, { method: 'GET' }).catch(() => null);
-  if (r && r.ok) return;
+  // 跨源后无法直接 fetch 预览判活；wake 服务端幂等确保沙箱+dev server 就绪
   waking.value = true;
-  await call(`/chats/${props.chatId}/wake`, { method: 'POST' }).catch(() => undefined);
-  previewRetry.value++;
+  await call(`/chats/${props.chatId}/wake`, { method: 'POST' }).catch(() => { previewRetry.value++; });
   previewKey.value++;
   waking.value = false;
 }
 
 function refreshPreview() {
-  previewKey.value++;
-  void probeAndWake();
+  if (previewSource.value === 'dev') void probeAndWake();
+  else previewKey.value++;
+}
+
+const restoring = ref<string | null>(null);
+const restoreError = ref('');
+async function restoreVersion(v: string) {
+  if (!window.confirm(`恢复 ${v} 到编辑态会覆盖当前编辑内容，确定继续？`)) return;
+  restoring.value = v;
+  restoreError.value = '';
+  try {
+    await call(`/chats/${props.chatId}/versions/${v}/restore`, { method: 'POST' });
+    const tl = await call<{ data_list: TimelineEntry[] }>(`/chats/${props.chatId}/block-timelines`);
+    timelineStore.replaceAll(tl.data_list);
+    previewSource.value = 'dev';
+    refreshPreview();
+  } catch (e) {
+    restoreError.value = (e as Error).message;
+  } finally {
+    restoring.value = null;
+  }
 }
 
 watch(() => props.activeBlock, (b) => {
@@ -139,6 +162,7 @@ watch(() => route.query.block, (b) => {
   if (typeof b === 'string' && b && b !== props.activeBlock) emit('select', b, props.activeFile);
 });
 onMounted(() => {
+  previewOrigin.value = previewPort ? `${location.protocol}//${location.hostname}:${previewPort}` : '';
   if (props.activeBlock === 'Browser-RT') void probeAndWake();
 });
 </script>
@@ -185,8 +209,9 @@ onMounted(() => {
     </div>
 
     <div v-else-if="props.activeBlock === 'Versions'" class="versions">
+      <div v-if="restoreError" class="restore-error">{{ restoreError }}</div>
       <div v-for="v in versionStore.versions" :key="v.version" class="vcard">
-        <img v-if="v.cover" :src="v.cover" :alt="`${v.version} 封面`" class="cover" />
+        <img v-if="v.cover" :src="previewOrigin + v.cover" :alt="`${v.version} 封面`" class="cover" />
         <div v-else class="cover placeholder">{{ v.version }}</div>
         <div class="vinfo">
           <div class="vhead">
@@ -198,8 +223,9 @@ onMounted(() => {
             <span v-for="s in v.stages" :key="s.stage" class="stage" :class="`ss-${s.status}`">{{ s.stage }}</span>
           </div>
           <div class="vactions">
-            <a v-if="v.build_status === 'success'" :href="v.link" target="_blank" rel="noopener">打开链接</a>
+            <a v-if="v.build_status === 'success'" :href="previewOrigin + v.link" target="_blank" rel="noopener">打开链接</a>
             <button v-if="v.build_status === 'success'" @click="previewSource = v.version; emit('select', 'Browser-RT', '')">切换预览</button>
+            <button v-if="v.build_status === 'success'" :disabled="restoring === v.version" @click="restoreVersion(v.version)">{{ restoring === v.version ? '恢复中…' : '恢复' }}</button>
             <button v-if="v.build_status === 'failed'" @click="emit('retryVersion', v.version)">重试</button>
           </div>
         </div>
@@ -209,12 +235,14 @@ onMounted(() => {
 
     <div v-else class="preview">
       <template v-if="hasArtifact">
-        <iframe
-          :key="previewKey"
-          :src="previewSrc"
-          title="应用预览"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        />
+        <ClientOnly>
+          <iframe
+            :key="previewKey"
+            :src="previewSrc"
+            title="应用预览"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+          />
+        </ClientOnly>
         <div class="preview-bar">
           <select v-model="previewSource" aria-label="预览来源" @change="refreshPreview">
             <option value="dev">开发预览</option>
@@ -284,4 +312,6 @@ onMounted(() => {
 .vactions a, .vactions button { font-size: 12px; font-weight: 600; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 3px 12px; text-decoration: none; color: var(--primary); }
 .vactions a:hover, .vactions button:hover { border-color: var(--primary); background: var(--primary-soft); }
 .empty { color: var(--muted); font-size: 13px; padding: 14px; }
+.restore-error { color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-border); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
+.vactions button:disabled { opacity: .6; cursor: default; }
 </style>

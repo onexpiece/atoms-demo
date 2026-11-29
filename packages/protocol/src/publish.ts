@@ -25,6 +25,13 @@ export const forkInputSchema = z.object({
   prompt: z.string().min(1).max(8000).optional()
 });
 
+/** 编辑态版本恢复：把已发布版本的源码快照写回沙箱与编辑器 */
+export const restoreResultSchema = z.object({
+  version: z.string(),
+  restored_files: z.number().int()
+});
+export type RestoreResult = z.infer<typeof restoreResultSchema>;
+
 export const versionDetailSchema = versionSchema.extend({
   stages: z.array(versionStageSchema),
   created_at: z.string()

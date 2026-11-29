@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core';
 
 // Agent 运行时自检：加载页面 → 收集 console/page 错误 → 模拟按键 → 检查 canvas → 截图
 const base = process.env.SANDBOX_BASE || '/';
+const kind = process.env.SANDBOX_KIND || '';
 const url = process.argv[2] || `http://127.0.0.1:5173${base}`;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium-browser',
@@ -25,6 +26,15 @@ try {
     const overlayText = (await viteOverlay.textContent().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
     errors.push(`vite compile error: ${overlayText}`);
   }
+  // 样式生效探针：Tailwind v4 preflight 令所有元素 box-sizing:border-box；index.css 丢失 @import 则 utilities 全失效
+  const boxSizing = await page.evaluate(() => {
+    const d = document.createElement('div');
+    document.body.appendChild(d);
+    const bs = getComputedStyle(d).boxSizing;
+    d.remove();
+    return bs;
+  });
+  if (boxSizing !== 'border-box') errors.push('tailwind preflight missing: src/index.css 缺少 @import "tailwindcss"，样式未生效');
   //  gameplay 感知：扫描全部按钮找"开始"键（首个按钮可能是设置/导航，Q7 前只看第一个导致
   //  菜单类游戏从未启动 → "gameplay frozen" 假阴性）；无匹配/点击失败再走空格+canvas 覆盖层路径
   const startBtn = await page.evaluateHandle(() => {
@@ -63,7 +73,8 @@ try {
   const canvasMoved = canvas0 && canvas1 && canvas0 !== canvas1;
   const hudMoved = hud0 && hud0 !== hud1;
   const domMoved = dom0 !== dom1;
-  if (!canvasMoved && !hudMoved && !domMoved) {
+  // 仅游戏类断言画面推进：任务/网页类应用按方向键 DOM 不变是正常行为，断言会误报 frozen 触发空修复环
+  if (kind === '小游戏' && !canvasMoved && !hudMoved && !domMoved) {
     errors.push('gameplay frozen: HUD/canvas/DOM not advancing after start + ArrowUp');
   }
   // 网站类交互：FAQ 手风琴展开（headless 可见上下文，transition 正常推进）

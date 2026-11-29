@@ -201,7 +201,7 @@ export function registerCollabRoutes(app: FastifyInstance, db: Db, orch: Orchest
         [newId, wsId, id]
       )
     );
-    const probeUrl = orch.driver.kind === 'docker-local' ? `http://traefik/preview/${newId}/` : dstHandle.devUrl;
+    const probeUrl = orch.driver.kind === 'docker-local' ? `http://traefik:8081/preview/${newId}/` : dstHandle.devUrl;
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const r = await fetch(probeUrl, { signal: AbortSignal.timeout(2000) }).catch(() => null);

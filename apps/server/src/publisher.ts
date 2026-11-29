@@ -89,7 +89,14 @@ export class Publisher {
         if (bytes > 50 * 1024 * 1024) throw Object.assign(new Error('产物总体积超限'), { detail: { bytes } });
         await this.storage.putPublish(chatId, version, rel, buf);
       }
-      await this.setStage(chatId, ws, uid, version, 'asset_binding', 'success', { files: files.length, bytes });
+      // 源码快照：编辑态版本恢复数据源（dist 压缩不可逆，必须另存 src）
+      const srcList = await this.driver.exec(handle, ['sh', '-c', 'cd /app && find src -type f 2>/dev/null'], { timeoutMs: 30000 });
+      const srcFiles = srcList.stdout.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, MAX_ASSET_FILES);
+      for (const rel of srcFiles) {
+        const b64 = await this.driver.exec(handle, ['base64', '-w0', rel], { timeoutMs: 30000 });
+        if (b64.exitCode === 0) await this.storage.putSource(chatId, version, rel, Buffer.from(b64.stdout.trim(), 'base64'));
+      }
+      await this.setStage(chatId, ws, uid, version, 'asset_binding', 'success', { files: files.length, bytes, sourceFiles: srcFiles.length });
 
       // 4. security_scan（简化）：外链脚本与 eval 启发式检查，仅告警不阻断
       current = 'security_scan';

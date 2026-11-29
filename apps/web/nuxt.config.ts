@@ -3,7 +3,7 @@ export default defineNuxtConfig({
   ssr: true,
   modules: ['@pinia/nuxt'],
   typescript: { strict: true },
-  runtimeConfig: { public: { apiBase: '/api/v1' } },
+  runtimeConfig: { public: { apiBase: '/api/v1', previewPort: 0 } },
   nitro: {
     devProxy: {
       '/api': { target: 'http://localhost:8080/api', changeOrigin: true },

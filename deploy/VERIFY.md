@@ -4,7 +4,7 @@
 > 环境：Ubuntu 22.04 / Windows+Docker Desktop(WSL2)；Docker Compose v2；4C8G 档配额见 ADR-0007。
 
 ## 0. 前置
-- [ ] ECS：安全组只开 80（22 限管理 IP）；固定 EIP；数据盘挂载且 Docker `data-root` 指向数据盘；8G 档已建 4G swapfile（swappiness=10）。
+- [ ] ECS：安全组开 80 + 8081（预览/发布异源入口，ADR-0012；22 限管理 IP）；固定 EIP；数据盘挂载且 Docker `data-root` 指向数据盘；8G 档已建 4G swapfile（swappiness=10）。
 - [ ] `cp .env.example .env` 并填写：`POSTGRES_PASSWORD/APP_DB_PASSWORD/MIGRATOR_DB_PASSWORD/JWT_SECRET/MINIO_ACCESS_KEY/MINIO_SECRET_KEY/LLM_API_KEY/PUBLIC_BASE_URL=http://{EIP}`（本机填 http://localhost）。secrets 权限 600，不进仓库。
 - [ ] `docker version` 与 `docker compose version` 通过（本机 L1 安装判据另含 hello-world）。
 

@@ -63,6 +63,9 @@ export class DockerLocalDriver implements SandboxDriver {
 
   private async startDev(containerId: string, chatId: string): Promise<void> {
     const base = this.base(chatId);
+    // 幂等：dev server 已就绪则直接返回（wake/restore 重复调用不再 spawn 多余 vite 进程）
+    const up = await this.execRaw(containerId, ['wget', '-qO-', `http://127.0.0.1:${DEV_PORT}${base}`], 5000);
+    if (up.exitCode === 0) return;
     await this.execRaw(containerId, ['sh', '-c',
       `cd /app && SANDBOX_BASE='${base}' SANDBOX_PORT=${DEV_PORT} nohup node node_modules/vite/bin/vite.js >/tmp/vite.log 2>&1 &`
     ], 15000);
@@ -82,10 +85,14 @@ export class DockerLocalDriver implements SandboxDriver {
       await this.docker.createVolume({ Name: volName });
     }
     let container = this.docker.getContainer(name);
-    let info: Docker.ContainerInspectInfo;
-    try {
-      info = await container.inspect();
-    } catch {
+    let info: Docker.ContainerInspectInfo | null = null;
+    try { info = await container.inspect(); } catch { /* 容器不存在 */ }
+    // 迁移旧入口标签（ADR-0012）：entrypoints 非 webpreview 的旧容器重建；命名卷保留，/app 工作区数据不丢
+    if (info && info.Config.Labels?.[`traefik.http.routers.${name}.entrypoints`] !== 'webpreview') {
+      await container.remove({ force: true });
+      info = null;
+    }
+    if (!info) {
       const created = await this.docker.createContainer({
         name,
         Image: IMAGE,
@@ -95,7 +102,7 @@ export class DockerLocalDriver implements SandboxDriver {
           'traefik.enable': 'true',
           [`traefik.http.routers.${name}.rule`]: `PathPrefix(\`/preview/${chatId}\`)`,
           [`traefik.http.routers.${name}.priority`]: '96',
-          [`traefik.http.routers.${name}.entrypoints`]: 'web',
+          [`traefik.http.routers.${name}.entrypoints`]: 'webpreview',
           [`traefik.http.services.${name}.loadbalancer.server.port`]: String(DEV_PORT)
         },
         HostConfig: {

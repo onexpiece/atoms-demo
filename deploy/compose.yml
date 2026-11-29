@@ -23,6 +23,7 @@ services:
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=atoms_edge
       - --entrypoints.web.address=:80
+      - --entrypoints.webpreview.address=:8081
       - --entrypoints.metrics.address=:8082
       - --metrics.prometheus=true
       - --metrics.prometheus.entrypoint=metrics
@@ -30,6 +31,7 @@ services:
       - --ping.entrypoint=metrics
     ports:
       - "80:80"
+      - "8081:8081"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [edge, internal, sandboxes]
@@ -41,12 +43,22 @@ services:
     environment:
       NITRO_PORT: "3000"
       NITRO_HOST: 0.0.0.0
+      NUXT_PUBLIC_PREVIEW_PORT: "8081"
     labels:
       - traefik.enable=true
       - traefik.http.routers.web.rule=PathPrefix(`/`)
       - traefik.http.routers.web.priority=1
       - traefik.http.routers.web.entrypoints=web
       - traefik.http.services.web.loadbalancer.server.port=3000
+      # 主站 :80 不再服务生成代码（ADR-0012 异源隔离）；旧 /preview /pub 链接 301 到 :8081 保留可达
+      - traefik.http.routers.preview-redirect.rule=PathPrefix(`/preview`) || PathPrefix(`/pub`)
+      - traefik.http.routers.preview-redirect.priority=200
+      - traefik.http.routers.preview-redirect.entrypoints=web
+      - traefik.http.routers.preview-redirect.service=web
+      - traefik.http.routers.preview-redirect.middlewares=to-preview-origin
+      - traefik.http.middlewares.to-preview-origin.redirectregex.regex=^http://([^/:]+)(?::[0-9]+)?/(preview|pub)/(.*)$
+      - traefik.http.middlewares.to-preview-origin.redirectregex.replacement=http://$1:8081/$2/$3
+      - traefik.http.middlewares.to-preview-origin.redirectregex.permanent=true
     networks: [edge, internal]
     restart: unless-stopped
     healthcheck:
@@ -75,7 +87,7 @@ services:
       - traefik.http.routers.api.entrypoints=web
       - traefik.http.routers.pub.rule=PathPrefix(`/pub`)
       - traefik.http.routers.pub.priority=90
-      - traefik.http.routers.pub.entrypoints=web
+      - traefik.http.routers.pub.entrypoints=webpreview
       - traefik.http.services.server.loadbalancer.server.port=8080
     networks: [edge, internal, sandboxes]
     restart: unless-stopped

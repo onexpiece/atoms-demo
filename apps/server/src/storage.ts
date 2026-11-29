@@ -67,4 +67,27 @@ export class Storage {
     await this.client.putObject(this.cfg.MINIO_BUCKET_PUBLISHES, key, png, png.length, { 'Content-Type': 'image/png' });
     return key;
   }
+
+  /** 源码快照（files 桶，独立于公网 pub 前缀）：编辑态版本恢复的数据源，dist 不可逆故必须存 src */
+  async putSource(chatId: string, version: string, relPath: string, content: Buffer): Promise<void> {
+    await this.client.putObject(
+      this.cfg.MINIO_BUCKET_FILES,
+      `sources/${chatId}/${version}/${relPath}`,
+      content,
+      content.length,
+      { 'Content-Type': mimeOf(relPath) }
+    );
+  }
+
+  getSource(chatId: string, version: string, relPath: string): Promise<Readable> {
+    return this.client.getObject(this.cfg.MINIO_BUCKET_FILES, `sources/${chatId}/${version}/${relPath}`);
+  }
+
+  async listSources(chatId: string, version: string): Promise<string[]> {
+    const prefix = `sources/${chatId}/${version}/`;
+    const stream = this.client.listObjects(this.cfg.MINIO_BUCKET_FILES, prefix, true);
+    const keys: string[] = [];
+    for await (const o of stream) keys.push(o.name.slice(prefix.length));
+    return keys;
+  }
 }

@@ -40,7 +40,7 @@ interface RoleSpec {
 const ROLES: Record<string, RoleSpec> = {
   pm: {
     role: 'PM', type: 'prd', temperature: 0.4,
-    system: '你是资深产品经理，擅长把模糊的想法拆解成清晰、可执行的需求。输出使用简体中文 Markdown，600 字以内。第一行必须是 `# 产品名称`。包含：产品定位、目标用户与使用场景、核心功能清单（可验收）、非目标（明确不做什么）。'
+    system: '你是资深产品经理，擅长把模糊的想法拆解成清晰、可执行的需求。输出使用简体中文 Markdown，600 字以内。第一行必须是 `# 产品名称`。包含：产品定位、目标用户与使用场景、核心功能清单（可验收，逐条保留用户原话的功能措辞与语义——用户要“筛选”就写“筛选”，不得改写为“排序”等近义功能，不得遗漏或替换用户明确提出的功能）、非目标（明确不做什么）。'
   },
   arch: {
     role: 'Architect', type: 'arch', temperature: 0.3,
@@ -52,11 +52,11 @@ const ROLES: Record<string, RoleSpec> = {
   },
   code: {
     role: 'Engineer', type: 'code', temperature: 0.3, thinking: true, artifact: 'src/App.jsx',
-    system: '你是资深 React 前端工程师，输出一个**多文件小型工程**，便于后续按文件扩展。每个文件用一个带 path 属性的代码块表示，格式 ```jsx path=src/xxx.jsx（css 用 ```css path=src/index.css），代码块之外不要输出任何文字。硬性契约：1. 必须包含 src/App.jsx 且默认导出 `export default function App()`；2. 按需拆分 src/components/*.jsx、src/hooks/*.js、src/lib/*.js、src/index.css（简单应用可只有 App.jsx+index.css，复杂应用应拆组件）；3. 只可 import react/react-dom 及本工程相对路径文件，禁止其它第三方依赖与任何 CDN/外部资源；4. 样式用 Tailwind 类名或 src/index.css / 组件内 <style>；5. 交互真实可用：事件绑定、状态更新、动画用 requestAnimationFrame（useEffect 挂载并 cleanup cancel）；6. 游戏类必须可玩：canvas ref + rAF 主循环 + 键盘/触控输入 + 计分/胜负 + 开始/结束覆盖层；7. 视觉遵循设计师色板与线框、对比度达标；8. 中文文案；9. 修复轮输出修复后的**全部文件**（同样带 path）。'
+    system: '你是资深 React 前端工程师，输出一个**多文件小型工程**，便于后续按文件扩展。每个文件用一个带 path 属性的代码块表示，格式 ```jsx path=src/xxx.jsx（css 用 ```css path=src/index.css），代码块之外不要输出任何文字。硬性契约：1. 必须包含 src/App.jsx 且默认导出 `export default function App()`；2. 按需拆分 src/components/*.jsx、src/hooks/*.js、src/lib/*.js、src/index.css（简单应用可只有 App.jsx+index.css，复杂应用应拆组件）；3. 只可 import react/react-dom 及本工程相对路径文件，禁止其它第三方依赖与任何 CDN/外部资源；4. 样式用 Tailwind 类名或组件内 <style>；若写 src/index.css，首行必须保留 `@import "tailwindcss";`（丢失则全部 Tailwind 类静默失效）；禁止输出 index.html（模板入口自动提供）；严格逐条实现用户原始需求与 PRD 的每项功能，不得用近义功能替代（如把“筛选”做成“排序”）；5. 交互真实可用：事件绑定、状态更新、动画用 requestAnimationFrame（useEffect 挂载并 cleanup cancel）；6. 游戏类必须可玩：canvas ref + rAF 主循环 + 键盘/触控输入 + 计分/胜负 + 开始/结束覆盖层；7. 视觉遵循设计师色板与线框、对比度达标；8. 中文文案；9. 修复轮输出修复后的**全部文件**（同样带 path）。'
   },
   test: {
     role: 'Tester', type: 'test', temperature: 0.2,
-    system: '你是严格的测试工程师，负责验收前端代码，只做静态审查，不修改代码。检查：React 组件是否完整可运行（import 合法、hooks 使用正确、括号/JSX 闭合）、是否实现 PRD 核心功能、是否引入禁用依赖、交互是否真实可用。输出第一行必须是 VERDICT: PASS 或 VERDICT: FAIL（只有存在导致无法运行或核心功能缺失的问题时才 FAIL），随后用简体中文 Markdown 给出检查表和问题描述。'
+    system: '你是严格的测试工程师，负责验收前端代码，只做静态审查，不修改代码。检查：React 组件是否完整可运行（import 合法、hooks 使用正确、括号/JSX 闭合）、逐条对照用户原始需求与 PRD 核对功能覆盖（用户要“筛选”就必须有筛选，做成“排序”等近义替代即核心功能缺失→FAIL）、是否引入禁用依赖、交互是否真实可用。输出第一行必须是 VERDICT: PASS 或 VERDICT: FAIL（只有存在导致无法运行或核心功能缺失的问题时才 FAIL），随后用简体中文 Markdown 给出检查表和问题描述。'
   }
 };
 
@@ -109,6 +109,65 @@ export function isCompleteFiles(files: ArtifactFile[]): boolean {
 
 export function filesToBlocks(files: ArtifactFile[]): string {
   return files.map((f) => '```' + (f.path.endsWith('.css') ? 'css' : 'jsx') + ' path=' + f.path + '\n' + f.code + '\n```').join('\n');
+}
+
+export interface ArtifactWriteDeps {
+  driver: SandboxDriver; handle: SandboxHandle; db: Db; io: SocketServer;
+  chatId: string; ws: number; uid: number;
+}
+
+const TAILWIND_IMPORT = '@import "tailwindcss";';
+
+/** 样式护栏：index.css 必须保留 tailwind 入口（丢失则全部 utilities 静默失效）；index.html 由模板提供，禁止产物覆盖 */
+export function guardFiles(files: ArtifactFile[]): ArtifactFile[] {
+  return files
+    .filter((f) => f.path !== 'index.html')
+    .map((f) =>
+      f.path === 'src/index.css' && !/@import\s+["']tailwindcss["']/.test(f.code)
+        ? { path: f.path, code: `${TAILWIND_IMPORT}\n${f.code}` }
+        : f
+    );
+}
+
+/** 产物落盘共享回路（生成管线与版本恢复复用）：写沙箱 + tool_actions + Editor timeline + 推送 */
+export async function writeArtifactFiles(d: ArtifactWriteDeps, raw: ArtifactFile[]): Promise<void> {
+  const { driver, handle, db, io, chatId, ws, uid } = d;
+  const files = guardFiles(raw);
+  await db.withAdmin(async (c) =>
+    c.query('UPDATE sandboxes SET last_active_at=now() WHERE chat_id=$1', [chatId])
+  );
+  // 还原模板入口（旧自包含 index.html 会绕过 main.jsx）+ 逐文件写盘触发 vite HMR
+  await driver.exec(handle, ['sh', '-c', 'cp /template/index.html /app/index.html'], { timeoutMs: 15000 });
+  for (const f of files) await driver.writeFile(handle, f.path, f.code);
+  await db.withWorkspace(ws, uid, async (c) => {
+    for (const f of files) {
+      const uuid = randomUUID();
+      await c.query(
+        `INSERT INTO tool_actions(chat_id, workspace_id, message_uuid, uuid, command_name, src_path, file_key, block_type, status, extra)
+         VALUES ($1,$2,$3,$4,'editor_write',$5,$5,'Editor','success',$6)`,
+        [chatId, ws, uuid, uuid, f.path, JSON.stringify({ bytes: f.code.length })]
+      );
+    }
+  });
+  // 多文件整组替换 Editor timeline 属系统操作（app_user 被 REVOKE DELETE），用 admin 连接
+  await db.withAdmin(async (c) => {
+    await c.query(`DELETE FROM block_timeline WHERE chat_id=$1 AND block_type='Editor'`, [chatId]);
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i]!;
+      await c.query(
+        `INSERT INTO block_timeline(chat_id, workspace_id, index, block_type, block_owner, file_key, src_path, is_running, content, content_index, version, created_at)
+         VALUES ($1,$2,$3,'Editor','engineer',$4,$4,false,$5,1,'',now())`,
+        [chatId, ws, i, f.path, f.code]
+      );
+    }
+  });
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i]!;
+    emitToChat(io, chatId, SocketEvents.TIMELINE_START, {
+      chat_id: chatId,
+      entry: { index: i, block_type: 'Editor', block_owner: 'engineer', file: f.path, src_path: f.path, is_running: false, content: f.code.slice(0, 20000), content_index: 1, version: '', created_at: new Date().toISOString() }
+    });
+  }
 }
 
 export class DocumentPipeline {
@@ -205,45 +264,13 @@ export class DocumentPipeline {
 
   private async writeArtifact(files: ArtifactFile[]): Promise<void> {
     const { driver, handle, db, io, chatId, ws, uid } = this.d;
-    await this.touchSandbox();
-    // 还原模板入口（旧自包含 index.html 会绕过 main.jsx）+ 逐文件写盘触发 vite HMR
-    await driver.exec(handle, ['sh', '-c', 'cp /template/index.html /app/index.html'], { timeoutMs: 15000 });
-    for (const f of files) await driver.writeFile(handle, f.path, f.code);
-    await db.withWorkspace(ws, uid, async (c) => {
-      for (const f of files) {
-        const uuid = randomUUID();
-        await c.query(
-          `INSERT INTO tool_actions(chat_id, workspace_id, message_uuid, uuid, command_name, src_path, file_key, block_type, status, extra)
-           VALUES ($1,$2,$3,$4,'editor_write',$5,$5,'Editor','success',$6)`,
-          [chatId, ws, uuid, uuid, f.path, JSON.stringify({ bytes: f.code.length })]
-        );
-      }
-    });
-    // 多文件整组替换 Editor timeline 属系统操作（app_user 被 REVOKE DELETE），用 admin 连接
-    await db.withAdmin(async (c) => {
-      await c.query(`DELETE FROM block_timeline WHERE chat_id=$1 AND block_type='Editor'`, [chatId]);
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i]!;
-        await c.query(
-          `INSERT INTO block_timeline(chat_id, workspace_id, index, block_type, block_owner, file_key, src_path, is_running, content, content_index, version, created_at)
-           VALUES ($1,$2,$3,'Editor','engineer',$4,$4,false,$5,1,'',now())`,
-          [chatId, ws, i, f.path, f.code]
-        );
-      }
-    });
-    for (let i = 0; i < files.length; i++) {
-      const f = files[i]!;
-      emitToChat(io, chatId, SocketEvents.TIMELINE_START, {
-        chat_id: chatId,
-        entry: { index: i, block_type: 'Editor', block_owner: 'engineer', file: f.path, src_path: f.path, is_running: false, content: f.code.slice(0, 20000), content_index: 1, version: '', created_at: new Date().toISOString() }
-      });
-    }
+    await writeArtifactFiles({ driver, handle, db, io, chatId, ws, uid }, files);
   }
 
-  private async smoke(): Promise<{ ok: boolean; errors: string[]; state: string }> {
+  private async smoke(kind: string): Promise<{ ok: boolean; errors: string[]; state: string }> {
     const { driver, handle } = this.d;
     await this.touchSandbox();
-    const r = await driver.exec(handle, ['sh', '-c', 'node /template/smoke.mjs'], { timeoutMs: 90000 });
+    const r = await driver.exec(handle, ['sh', '-c', `SANDBOX_KIND='${kind}' node /template/smoke.mjs`], { timeoutMs: 90000 });
     try {
       const j = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))) as {
         ok: boolean; errors: string[]; title?: string;
@@ -286,6 +313,7 @@ export class DocumentPipeline {
 
   async execute(prompt: string): Promise<{ title: string | null; verdict: 'PASS' | 'FAIL' | null; repairs: number }> {
     const kind = classifyKind(prompt);
+    const req = `用户原始需求（必须逐条实现，功能措辞不得替换，如“筛选”≠“排序”）：\n${prompt}\n`;
     const prd = (await this.runRole('pm', `用户想法：${prompt}\n产品类型参考：${kind}\n请输出 PRD。`)).text;
     const title = prd.match(/^#\s*(.+)$/m)?.[1]?.trim() ?? null;
     if (title) await this.d.setTitle(title.slice(0, 60));
@@ -296,7 +324,7 @@ export class DocumentPipeline {
     const design = (await this.runRole('design', `产品需求：\n${prd}\n请基于以上 PRD 输出交互原型。`)).text;
     if (await this.d.isStopped()) return { title, verdict: null, repairs: 0 };
 
-    let codeText = await this.runCodeWithContinuation(`产品需求：\n${prd}\n技术方案：\n${arch}\n交互原型：\n${design}\n请实现完整应用（多文件工程，带 path 代码块）。`);
+    let codeText = await this.runCodeWithContinuation(`${req}产品需求：\n${prd}\n技术方案：\n${arch}\n交互原型：\n${design}\n请实现完整应用（多文件工程，带 path 代码块）。`);
     let artifact = extractFiles(codeText);
     let repairs = 0;
     let verdict: 'PASS' | 'FAIL' | null = null;
@@ -310,19 +338,19 @@ export class DocumentPipeline {
           : '未检测到带 path 的代码块。请输出多文件工程（必含 src/App.jsx，默认导出）。';
         if (round === 3) break;
         repairs++;
-        codeText = await this.runCodeWithContinuation(`测试工程师发现以下问题：\n${report}\n请修复并输出修复后的全部文件（每个文件一个带 path 的代码块）。`);
+        codeText = await this.runCodeWithContinuation(`${req}产品需求：\n${prd}\n测试工程师发现以下问题：\n${report}\n请修复并输出修复后的全部文件（每个文件一个带 path 的代码块）。`);
         artifact = extractFiles(codeText);
         continue;
       }
       await this.writeArtifact(artifact);
-      const sm = await this.smoke();
-      const testText = (await this.runRole('test', `产品需求：\n${prd}\n待测工程（React 多文件）：\n${filesToBlocks(artifact)}\n运行时自检结果：${sm.ok ? 'ok' : 'errors: ' + sm.errors.join('; ')}\n请检查并给出 VERDICT。`)).text;
+      const sm = await this.smoke(kind);
+      const testText = (await this.runRole('test', `${req}产品需求：\n${prd}\n待测工程（React 多文件）：\n${filesToBlocks(artifact)}\n运行时自检结果：${sm.ok ? 'ok' : 'errors: ' + sm.errors.join('; ')}\n请检查并给出 VERDICT。`)).text;
       verdict = parseVerdict(testText);
       if (verdict === 'PASS' && sm.ok) break;
       if (round === 3) break;
       repairs++;
       const report = `${this.smokeSection(sm)}\n\n## 测试工程师静态审查\n${testText}`;
-      codeText = await this.runCodeWithContinuation(`测试工程师与运行时自检发现以下问题（**优先修复"运行时自检失败"一节，那是 headless 实测现象**）：\n${report}\n当前工程：\n${filesToBlocks(artifact)}\n请修复全部问题，并输出修复后的全部文件（每个文件一个带 path 的代码块）。`);
+      codeText = await this.runCodeWithContinuation(`${req}产品需求：\n${prd}\n测试工程师与运行时自检发现以下问题（**优先修复"运行时自检失败"一节，那是 headless 实测现象**）：\n${report}\n当前工程：\n${filesToBlocks(artifact)}\n请修复全部问题，并输出修复后的全部文件（每个文件一个带 path 的代码块）。`);
       artifact = extractFiles(codeText);
     }
     if (isCompleteFiles(artifact)) await this.writeArtifact(artifact);

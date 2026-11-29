@@ -279,7 +279,7 @@ atoms-demo/
 ### 9.1 编排拓扑（deploy/compose.yml）
 ```
 ECS (docker compose v2, 网络: edge / internal / sandboxes)
-├─ traefik        :80 唯一入口（全站 HTTP + IP 直连，ADR-0007）；docker provider 动态发现
+├─ traefik        :80 主站入口 + :8081 webpreview 异源入口（预览/发布，ADR-0012）；docker provider 动态发现
 │                 默认→web；PathPrefix(/api,/socket.io)→server；PathPrefix(/admin)→admin
 │                 PathPrefix(/preview/{chat})→沙箱容器（不 strip，Vite base 同前缀）
 │                 PathPrefix(/pub/{chat}/{v})→server publish-proxy（映射 MinIO 不可变前缀）
@@ -341,9 +341,10 @@ CPU：单构建峰值 2–4 核 → 4C 档构建并发必须 1；8C 档可 2。L
 ```
 主站/工作台   http://{ecs_ip}/
 管理入口      http://{ecs_ip}/admin/               （独立应用，platform_role 守卫）
-dev 预览      http://{ecs_ip}/preview/{chat_id}/    （沙箱休眠时 wake 后 200）
-发布版本      http://{ecs_ip}/pub/{chat_id}/v1/     （不可变，永久可访问）
-latest 别名   http://{ecs_ip}/pub/{chat_id}/latest/
+dev 预览      http://{ecs_ip}:8081/preview/{chat_id}/    （异源入口 ADR-0012；沙箱休眠时 wake 后 200）
+发布版本      http://{ecs_ip}:8081/pub/{chat_id}/v1/     （不可变，永久可访问）
+latest 别名   http://{ecs_ip}:8081/pub/{chat_id}/latest/
+旧链接兼容    http://{ecs_ip}/preview|pub/…  —301→  :8081（ADR-0012）
 ```
 base 注入硬约束：web=/、admin=/admin/、沙箱 Vite=/preview/{chat}/、发布构建=/pub/{chat}/{v}/（含 HMR 与资源路径）。与 atoms.dev 子域名形态不同构，演示话术需声明。验收交付：主站地址 + admin 地址 + 一条已发布项目的公网链接 + deploy/VERIFY.md 记录，并声明"HTTP 演示环境"。
 
@@ -418,4 +419,5 @@ L1 安装清单（P0 开工时执行，执行前提示重启/管理员授权）�
 - 2026-11-28：**Q4 公网复验暴露并修复 3 个管线缺陷（ADR-0011 修订）**：①清扫器只认预览流量的 last_active_at，在途 round 的沙箱 10min 即被睡 → writeArtifact/smoke 撞 409、round failed(internal_error)（公网 round 11/12 双双殒命，含用户贪食蛇实测）；②预算检查只在 pm/arch/design 后执行，修复循环可绕过墙钟无限跑；③max_tokens 截断产物闭合 ``` 围栏但 HTML 不完整仍落盘（vite EOF-in-text → 预览 500，并覆盖上轮完整版本）。修复：清扫 SQL 排除 queued/running round、流水线 exec 前刷 last_active_at、修复循环内补 isStopped、墙钟 15→25min、isCompleteHtml 截断防线。三轮公网复验（round 11/13/14）逐项验证修复生效；round 14 completed 20min/3 修复/13.9 credits，产物完整但 smoke 实测 gameplay frozen → Tester FAIL 判定与地面真相一致（质量闸门正常，qwen-plus 首轮质量稳定性为遗留项）。证据 docs/evidence/Q4-verify.md。
 - 2026-11-28：**Q13 ECS 全接口 500 应急修复（用户报障）**：根盘 40G 被 Docker 构建缓存累积占满（builder 13.15GB）→ postgres unhealthy + redis MISCONF 拒写 → 所有 DB 接口 500（envelope 50001）。经授权 `docker builder prune -af` + `container prune`（卷与 atoms-*:latest 不动）释放 13.3GB → postgres 自愈；公网 login/user-detail/explore/chats 复测全 200；用户在途"2048 游戏" round 31 产物无损。
 - 2026-11-28：**Q14 演示账号访问码（用户拍板最小方案）**：免注册一键入口收进带 token 的演示链接（防公网扫描直登烧百炼额度）——loginSchema 增可选 `access_token`；服务端配置 `DEMO_ACCESS_TOKEN` 后演示账号登录必须持码（明文密码在手也 403）；登录页仅 `?t=`（或本机已存）才显示"一键进入"按钮；注册/普通登录/后续流程零改动。未做：全局 API 门禁（用户明确不要）。
+- 2026-11-29：**Q15 测试反馈四缺陷修复（用户手测驱动）**：①样式护栏——`guardFiles` 强制 index.css 保留 `@import "tailwindcss";`、过滤 index.html 防覆盖模板入口，smoke 增 preflight 探针；②需求保真——用户原话注入 code/test/修复轮，PM 保留原话措辞、Tester 逐条核对需求覆盖（实测任务应用生成 PriorityFilter 组件、Tester 明确"筛选非排序"）；③编辑态版本恢复——发布增存源码快照（files 桶 sources/ 前缀）+ `POST versions/{v}/restore` + 前端恢复按钮（实测漂移后回灌 11 文件）；④预览异源隔离（ADR-0012，用户拍板独立端口）——preview/pub 迁 :8081、:80 301 保旧链接、iframe 跨源 SecurityError 实测阻断读主站凭据。附带修复 smoke 对非游戏应用 "gameplay frozen" 假阴性（按 SANDBOX_KIND 跳过画面推进断言）。`pnpm verify` 全绿；证据 docs/evidence/Q15-verify.md。ECS 公网复验全过（:80 旧链接 301、:8081 预览/发布 200、旧沙箱入口标签自动迁移、iframe 跨源 SecurityError、restore 回灌 16 文件）。
 - 待办：P6 生态运营按需；生产化后置项（HTTPS/域名、Stripe、coder key）见 ADR-0010/0011。

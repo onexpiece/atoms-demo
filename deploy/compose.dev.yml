@@ -5,6 +5,7 @@ services:
   traefik:
     ports:
       - "80:80"
+      - "8081:8081"
       - "8082:8082"
   postgres:
     ports:
